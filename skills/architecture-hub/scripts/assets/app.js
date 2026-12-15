@@ -5,6 +5,7 @@ const nm = (s) => (s.label ? `${s.label} (${s.repo})` : s.repo);
 const REAL = D.services.filter((s) => !s.external);
 const topicByName = Object.fromEntries(D.topics.map((t) => [t.name, t]));
 const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -64,188 +65,73 @@ const topicLegend = `<p class="muted tleg"><span class="sc-dot in"></span>from a
 const chips = (items, fn) => (items.length ? `<div class="chips">${items.map(fn).join('')}</div>` : '<p class="empty">None detected.</p>');
 const section = (title, count, body, open) =>
   `<details class="sec"${open ? ' open' : ''}><summary>${esc(title)}${count == null ? '' : `<span class="count">${esc(count)}</span>`}</summary><div class="in">${body}</div></details>`;
+const short = (t, n = 82) => {
+  const first = String(t || '').split(/(?<=\.)\s/)[0];
+  return first.length > n ? `${first.slice(0, n - 1).trimEnd()}…` : first;
+};
+const flowLanes = D.lanes.filter((l) => l.flow && D.services.some((s) => s.lane === l.name));
+const otherLanes = D.lanes.filter((l) => !l.flow && D.services.some((s) => s.lane === l.name));
+const laneIdx = Object.fromEntries(D.lanes.map((l, i) => [l.name, i % 6]));
 
-const esc2 = (s) => s.replace(/"/g, '%22');
 const curlFor = (e) => {
-  const url = esc2(e.p.replace(/\{(\w+)\}/g, '<$1>').replace(/:(\w+)/g, '<$1>'));
+  const url = e.p.replace(/\{(\w+)\}/g, '<$1>').replace(/:(\w+)/g, '<$1>').replace(/"/g, '%22');
   const parts = [`curl -X ${e.m} "${D.curl.baseUrl}${url}"`];
   if (D.curl.auth && !/health|ready|live|ping/.test(e.p)) parts.push(`-H "${D.curl.auth}"`);
   if (['POST', 'PUT', 'PATCH'].includes(e.m)) parts.push('-H "Content-Type: application/json"', "-d '{}'");
   return parts.join(' \\\n  ');
 };
+const flowSec = (f) => `<details class="flow"><summary>How it works</summary><p>${linkify(f.what || '')}</p>${(f.steps || []).length ? `<ol>${f.steps.map((x) => `<li>${linkify(x)}</li>`).join('')}</ol>` : ''}</details>`;
 const epTable = (s) => {
   const methods = [...new Set(s.endpoints.map((e) => e.m))].sort();
   const bar = s.endpoints.length > 8 ? `<div class="tools" data-table="#ept"><input data-f="q" type="search" placeholder="Filter by path…"><select data-f="method"><option value="">All methods</option>${methods.map((m) => `<option>${esc(m)}</option>`).join('')}</select><span class="muted" data-f="count"></span></div>` : '';
   return `<p class="muted">Sample requests are templates: set <code>BASE_URL</code> and <code>TOKEN</code>, replace <code>&lt;params&gt;</code> and the body. Request schemas are not extracted.</p>${bar}
-  <table id="ept"><thead><tr><th>Method</th><th>Path</th><th>Sample</th></tr></thead><tbody>${s.endpoints
-    .map((e) => { const c = curlFor(e); return `<tr data-name="${esc(e.p.toLowerCase())}" data-m="${esc(e.m)}"><td><span class="m">${esc(e.m)}</span></td><td><code>${esc(e.p)}</code></td><td><details class="curl"><summary>curl</summary><pre>${esc(c)}</pre><button class="btn copy" data-copy="${esc(c)}">Copy</button></details></td></tr>`; })
+  <table id="ept"><thead><tr><th>Method</th><th>Path</th></tr></thead><tbody>${s.endpoints
+    .map((e) => { const c = curlFor(e); return `<tr data-name="${esc(e.p.toLowerCase())}" data-m="${esc(e.m)}"><td><span class="m">${esc(e.m)}</span></td><td><code>${esc(e.p)}</code>${e.flow ? flowSec(e.flow) : ''}<details class="curl"><summary>curl</summary><pre>${esc(c)}</pre><button class="btn copy" data-copy="${esc(c)}">Copy</button></details></td></tr>`; })
     .join('')}</tbody></table>`;
 };
 
-// ---------- sidebar ----------
-function renderNav(filter) {
-  const q = (filter || '').trim().toLowerCase();
-  const hit = (s) => !q || s.search.includes(q);
-  let html = `<a class="item" data-route="/" href="#/">Overview</a>
-    <a class="item" data-route="/topics" href="#/topics">Pub/Sub topics<span class="count">${D.topics.length}</span></a>
-    <a class="item" data-route="/stores" href="#/stores">Data stores<span class="count">${D.stores.length}</span></a>
-    <a class="item" data-route="/help" href="#/help">How to refresh</a>`;
-  for (const lane of D.lanes) {
-    const list = D.services.filter((s) => s.lane === lane.name && hit(s));
-    if (!list.length) continue;
-    html += `<details${q ? ' open' : ''}><summary>${esc(lane.name)}<span class="count">${list.length}</span></summary><div class="sub">${list
-      .map((s) => `<a class="item" data-route="/svc/${esc(s.repo)}" href="#/svc/${enc(s.repo)}">${esc(s.repo)}</a>`)
-      .join('')}</div></details>`;
-  }
-  $('#nav').innerHTML = html;
-  markActive();
-}
-function markActive() {
-  const cur = decodeURIComponent(location.hash.slice(1) || '/');
-  document.querySelectorAll('#nav a.item').forEach((a) => {
-    const on = a.dataset.route === cur;
-    a.classList.toggle('active', on);
-    if (on) a.closest('details')?.setAttribute('open', '');
-  });
-}
-
-// ---------- views ----------
-function chipsFor(s) {
-  const out = [];
-  if (s.endpoints.length) out.push(plural(s.endpoints.length, 'endpoint'));
+// ---------- blueprint ----------
+const badgesFor = (s) => {
   const t = s.topicsOut.length + s.topicsIn.length;
-  if (t) out.push(plural(t, 'topic'));
-  if (s.stores.length) out.push(plural(s.stores.length, 'data store'));
-  return out.map((c) => `<span class="chip">${esc(c)}</span>`).join('');
-}
-function flowBoard() {
-  const lanes = D.lanes.filter((l) => l.flow && D.services.some((s) => s.lane === l.name));
-  const cols = lanes.map((l) => {
+  return [s.endpoints.length && `${s.endpoints.length} API`, t && `${t} topics`, s.stores.length && `${s.stores.length} DB`]
+    .filter(Boolean).map((b) => `<span class="mini">${b}</span>`).join('');
+};
+const card = (s) => `<button class="vc${s.external ? " ext" : ""}" data-repo="${esc(s.repo)}" data-lane="${esc(s.lane)}"><span class="vn">${esc(nm(s))}${s.descState === 'outdated' ? '<i class="dot" title="Description stale"></i>' : ''}</span><span class="vp">${esc(short(s.purpose) || 'No description yet')}</span><span class="vb">${badgesFor(s)}</span></button>`;
+function blueprint() {
+  const cols = flowLanes.map((l) => {
     const items = D.services.filter((s) => s.lane === l.name);
     const n = items.length > 6 ? Math.min(3, Math.ceil(items.length / 6)) : 1;
-    return `<div class="stage${n > 1 ? ' wide' : ''}" style="--n:${n}"><h4>${esc(l.name)}</h4>${l.desc ? `<p class="muted">${esc(l.desc)}</p>` : ''}<div class="fgrid">${items.map((s) => `<a class="fchip${s.external ? ' ext' : ''}" data-repo="${esc(s.repo)}" href="#/svc/${enc(s.repo)}">${esc(nm(s))}</a>`).join('')}</div></div>`;
+    return `<div class="col c${laneIdx[l.name]}${n > 1 ? ' wide' : ''}" data-lane="${esc(l.name)}"${n > 1 ? ` style="--n:${n}"` : ''}><h4>${esc(l.name)}</h4>${l.desc ? `<p>${esc(l.desc)}</p>` : ''}<div class="stack">${items.map(card).join('')}</div></div>`;
   });
-  const board = `<div class="board">${cols.join('<div class="arrow">→</div>')}</div>`;
-  const rank = Object.fromEntries(D.lanes.map((l, i) => [l.name, i]));
-  const pairs = {};
-  for (const s of D.services) for (const d of s.downstream) {
-    const t = svcByName[d];
-    if (!t || t.lane === s.lane) continue;
-    (pairs[`${s.lane}|${t.lane}`] ||= new Set()).add(`${s.repo}|${d}`);
-  }
-  const keys = Object.keys(pairs).sort((a, b) => {
-    const [a1, a2] = a.split('|'), [b1, b2] = b.split('|');
-    return rank[a1] - rank[b1] || rank[a2] - rank[b2];
-  });
-  const links = keys.map((k) => {
-    const [from, to] = k.split('|');
-    const items = [...pairs[k]].map((x) => x.split('|'));
-    return section(`${from} → ${to}`, plural(items.length, 'link'), `<ul>${items.map(([a, b]) => `<li>${svcLink(a)} → ${svcLink(b)}${relNote(a, b)}</li>`).join('')}</ul>`, false);
-  }).join('');
-  return `<h3 class="h3">End-to-end flow</h3><p class="muted">Read left to right. Hover a service to highlight what feeds it (amber) and what it feeds (blue); click to open its details.</p>${board}
-    ${links ? `<h3 class="h3">How the stages connect</h3><p class="muted">Detected from Pub/Sub topics and references between repos. Open a group to see the exact service-to-service links.</p>${links}` : ''}`;
+  const extra = otherLanes.map((l) => `<div class="extra c${laneIdx[l.name]}" data-lane="${esc(l.name)}"><h4>${esc(l.name)}${l.desc ? ` <span>${esc(l.desc)}</span>` : ''}</h4><div class="row">${D.services.filter((s) => s.lane === l.name).map(card).join('')}</div></div>`).join('');
+  return `<section class="frame"><div class="banner"><b>${esc(D.title)}</b><span>End-to-end flow, left to right</span></div>
+    <div class="frame-in"><div class="cols">${cols.join('<div class="arr">➜</div>')}</div>${extra}</div>
+    <div class="legend"><span class="lg up"></span>feeds the selected service <span class="lg down"></span>fed by the selected service · hover or click a service</div></section>`;
 }
-const relNote = (a, b) => {
-  const r = svcByName[a]?.relsOut.find((x) => x.repo === b);
-  if (!r) return '';
-  const bits = [r.why, r.http?.endpoints.length ? r.http.endpoints.slice(0, 3).map((e) => `${e.m} ${e.p}`).join(', ') : '', r.topics.length ? plural(r.topics.length, 'topic') : ''].filter(Boolean);
-  return bits.length ? `<div class="muted">${esc(bits.join(' · '))}</div>` : '';
-};
-function overview(q) {
-  const lc = (q || '').toLowerCase();
-  const stats = `<div class="stats">
-    <div class="stat"><b>${REAL.length}</b><span>services</span></div>
-    <a class="stat" href="#/topics"><b>${D.topics.length}</b><span>Pub/Sub topics →</span></a>
-    <a class="stat" href="#/stores"><b>${D.stores.length}</b><span>data stores →</span></a>
-    <div class="stat"><b>${REAL.reduce((n, s) => n + s.endpoints.length, 0)}</b><span>API endpoints</span></div></div>`;
-  let lanes = '';
-  for (const lane of D.lanes) {
-    const list = D.services.filter((s) => s.lane === lane.name && (!lc || s.search.includes(lc)));
-    if (!list.length) continue;
-    lanes += `<section class="lane" data-lane="${esc(lane.name)}"><h3>${esc(lane.name)}</h3>${lane.desc ? `<p class="desc">${esc(lane.desc)}</p>` : ''}<div class="cards">${list
-      .map((s) => `<a class="card${s.external ? " ext" : ""}" data-name="${esc(s.repo.toLowerCase())}" data-ep="${s.endpoints.length}" data-tp="${s.topicsOut.length + s.topicsIn.length}" data-st="${s.stores.length}" data-wf="${esc(s.wfKey || '')}" href="#/svc/${enc(s.repo)}"><div class="n">${esc(nm(s))}</div><div class="p">${esc(s.purpose || 'No description available.')}</div><div class="chips">${chipsFor(s)}</div></a>`)
-      .join('')}</div></section>`;
-  }
-  const bar = `<div class="tools" data-cards>
-    <input data-f="q" type="search" placeholder="Filter components by name…" aria-label="Filter components">
-    <select data-f="lane" aria-label="Stage"><option value="">All stages</option>${D.lanes.map((l) => `<option>${esc(l.name)}</option>`).join('')}</select>
-    <select data-f="has" aria-label="Has"><option value="">Any content</option><option value="ep">Has API endpoints</option><option value="tp">Uses Pub/Sub topics</option><option value="st">Has data stores</option></select>
+
+// ---------- bottom tabs ----------
+function directory() {
+  return `<div class="tools" data-table="#dir"><input data-f="q" type="search" placeholder="Filter services…">
+    <select data-f="lane"><option value="">All stages</option>${D.lanes.map((l) => `<option>${esc(l.name)}</option>`).join('')}</select>
+    <select data-f="has"><option value="">Any content</option><option value="ep">Has API endpoints</option><option value="tp">Uses Pub/Sub topics</option><option value="st">Has data stores</option></select>
     ${wfSelect()}
-    <select data-f="sort" aria-label="Sort"><option value="name:asc">Sort: name A–Z</option><option value="name:desc">Sort: name Z–A</option><option value="ep:desc">Most endpoints</option><option value="tp:desc">Most topics</option></select>
-    <span class="muted" data-f="count"></span></div>`;
-  return `<h2>${esc(D.title)}</h2><p class="lead">Click a service to see what it does and how it connects.</p>${stats}${lc ? '' : flowBoard()}<h3 class="h3">All components</h3>${bar}${lanes || '<p class="empty">No components match your search.</p>'}`;
-}
-function topicsBody(s) {
-  const n = s.topicsOut.length + s.topicsIn.length;
-  const filter = n > 12 ? '<div class="tools"><input data-chipfilter="#tp" type="search" placeholder="Filter this service\'s topics…"></div>' : '';
-  return `${filter}${topicLegend}<div id="tp"><h4 class="muted">Publishes / owns (${s.topicsOut.length})</h4>${chips(s.topicsOut, topicLink)}<h4 class="muted">Consumes (${s.topicsIn.length})</h4>${chips(s.topicsIn, topicLink)}</div>`;
-}
-function service(name) {
-  const s = svcByName[name];
-  if (!s) return notFound();
-  const badges = [
-    s.descState === 'outdated' ? `<span class="badge warn" title="main changed after the description was written">Stale since ${esc(s.commitDate)}</span>` : '',
-    s.descState === 'missing' ? '<span class="badge mute" title="No AI-written description yet; using catalog/README text">auto summary</span>' : '',
-    s.owner ? `<span class="badge mute">${esc(s.owner)}</span>` : '',
-  ].join(' ');
-  const box = (title, items) => `<div class="box"><h4>${title}</h4>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
-  const flow = `<div class="flow">${box('Receives from / used by', s.upstream)}<div class="arrow">→</div><div class="box me">${esc(s.repo)}</div><div class="arrow">→</div>${box('Sends to / calls', s.downstream)}</div>`;
-  const resp = s.resp.length ? `<ul>${s.resp.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '';
-  const what = resp || s.notes ? `${resp}${s.notes ? `<p>${esc(s.notes)}</p>` : ''}` : '<p class="empty">No detailed description yet. Ask Copilot to refresh descriptions for this hub.</p>';
-  const eps = s.endpoints.length ? epTable(s) : '<p class="empty">None detected.</p>';
-  const grpc = s.grpc.length ? section('gRPC services', s.grpc.length, s.grpc.map((g) => `<p><b>${esc(g.name)}</b><br><span class="muted">${g.rpcs.map(esc).join(', ')}</span></p>`).join(''), false) : '';
-  const stores = s.stores.length
-    ? `<ul>${s.stores.map((x) => `<li>${esc(x.name)} <span class="muted">· ${esc(x.type)}${x.note ? ` · <code>${esc(x.note)}</code>` : ''}</span>${x.via ? ` <span class="muted">· indexed via</span> ${svcLink(x.via)}` : x.provider ? ` <span class="muted">· cluster provisioned by</span> ${svcLink(x.provider)}` : ''}${x.inferred ? ' <span class="badge mute" title="Inferred because the service description mentions Elasticsearch">inferred</span>' : ''}</li>`).join('')}</ul>`
-    : '<p class="empty">None detected.</p>';
-  const elastic = s.elastic.length
-    ? section('Elastic Cloud environments', plural(s.elastic.length, 'environment'),
-      `<table><thead><tr><th>Environment</th><th>Cluster</th><th>GCP project</th><th>URL</th></tr></thead><tbody>${s.elastic
-        .map((e) => `<tr><td><span class="m">${esc(e.env)}</span></td><td><code>${esc(e.cluster)}</code></td><td><code>${esc(e.project)}</code></td><td>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener"><code>${esc(e.url)}</code></a>` : '—'}</td></tr>`).join('')}</tbody></table>
-       <p class="muted">URLs are derived from the Terraform <code>cluster_name</code> (the deployment alias) and <code>region</code>. The live endpoint is a Terraform output, so confirm it in the Elastic Cloud console. Only dev and prod deployments exist in this repo.</p>`, true)
-    : '';
-  const tech = `<dl class="kv"><dt>Language / stack</dt><dd>${s.stack.length ? s.stack.map(esc).join(', ') : '—'}</dd>
-    <dt>Deployment</dt><dd>${s.deploy.length ? s.deploy.map((c) => `${esc(c.name)} <span class="muted">(${esc(c.type)})</span>`).join(', ') : '—'}</dd>
-    <dt>Container</dt><dd>${s.hasDockerfile ? 'Dockerfile present' : '—'}</dd>
-    <dt>Source</dt><dd><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.fullName)}</a> · <code>${esc(s.branch)}@${esc(s.sha)}</code> · ${esc(s.commitDate)}</dd></dl>`;
-  return `<div class="crumb"><a href="#/">← Overview</a> / ${esc(s.lane)}</div>
-    <div class="head"><h2>${esc(nm(s))}</h2>${badges}<button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ View architecture diagram</button>${s.external ? '' : ghLink(s)}</div>
-    <p class="lead">${esc(s.purpose || 'No description available.')}</p>
-    ${flow}
-    ${section('What it does', null, what, true)}
-    ${section('Pub/Sub topics', plural(s.topicsOut.length + s.topicsIn.length, 'topic'), topicsBody(s), s.topicsOut.length + s.topicsIn.length > 0 && s.topicsOut.length + s.topicsIn.length <= 12)}
-    ${section('Data stores', s.stores.length, stores, s.stores.length > 0)}
-    ${elastic}
-    ${section('API endpoints', s.endpoints.length, eps, s.endpoints.length > 0 && s.endpoints.length <= 8)}
-    ${grpc}
-    ${s.sequences?.length ? section('Main sequences', plural(s.sequences.length, 'flow'), seqSec(s), true) : ''}
-    ${section('How it connects', `${s.relsOut.length} out · ${s.relsIn.length} in`, relSection(s), true)}
-    ${s.workflows?.length ? section('CI workflows', plural(s.workflows.length, 'workflow'), wfSec(s), false) : ''}
-    ${s.roles?.length ? section('Access roles', null, rolesSec(s), true) : ''}
-    ${s.external ? '' : section('Repository activity', null, activity(s), true)}
-    ${section('Tech, deployment & source', null, tech, false)}`;
-}
-function topic(name) {
-  const t = topicByName[name];
-  if (!t) return notFound();
-  return `<div class="crumb"><a href="#/topics">← Pub/Sub topics</a></div><div class="head"><h2>${esc(t.name)}</h2> ${scopeBadge(t.scope)}</div>
-    <p class="lead">Pub/Sub topic detected from Terraform and code.</p>
-    <p>Open in Google Cloud console: ${consoleLinks(t)}</p>
-    ${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}
-    ${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}`;
+    <select data-f="sort"><option value="name:asc">Sort: name A–Z</option><option value="name:desc">Name Z–A</option><option value="ep:desc">Most endpoints</option><option value="tp:desc">Most topics</option></select>
+    <span class="muted" data-f="count"></span></div>
+    <table id="dir"><thead><tr><th>Service</th><th>Stage</th><th>What it does</th><th>API</th><th>Topics</th><th>DB</th></tr></thead><tbody>${D.services
+      .map((s) => `<tr data-name="${esc(s.search)}" data-lane="${esc(s.lane)}" data-ep="${s.endpoints.length}" data-tp="${s.topicsOut.length + s.topicsIn.length}" data-st="${s.stores.length}" data-wf="${esc(s.wfKey || '')}"><td><a href="#/svc/${enc(s.repo)}">${esc(s.repo)}</a></td><td>${esc(s.lane)}</td><td>${esc(short(s.purpose, 110))}</td><td>${s.endpoints.length}</td><td>${s.topicsOut.length + s.topicsIn.length}</td><td>${s.stores.length}</td></tr>`)
+      .join('')}</tbody></table>`;
 }
 function topics() {
-  const uniqSorted = (a) => [...new Set(a)].sort();
+  const uniq = (a) => [...new Set(a)].sort();
   const opt = (arr, label) => `<option value="">${label}</option>${arr.map((x) => `<option>${esc(x)}</option>`).join('')}`;
   const pipe = (a) => `|${a.join('|')}|`;
-  return `<h2>Pub/Sub topics</h2><p class="lead">Which service publishes each topic and who consumes it. Use the filters to narrow ${D.topics.length} topics.</p>
-    <div class="tools" data-table="#tt">
-      <input data-f="q" type="search" placeholder="Filter by topic name…" aria-label="Filter topics">
-      <select data-f="pub" aria-label="Publisher">${opt(uniqSorted(D.topics.flatMap((t) => t.pubs)), 'Any publisher / owner')}</select>
-      <select data-f="sub" aria-label="Consumer">${opt(uniqSorted(D.topics.flatMap((t) => t.subs)), 'Any consumer')}</select>
-      <select data-f="scope" aria-label="Topic type"><option value="">Internal &amp; external</option><option value="internal">Internal only</option><option value="inbound">From external (inbound)</option><option value="outbound">To external (outbound)</option></select>
-    <select data-f="has" aria-label="Coverage"><option value="">All topics</option><option value="nosub">No consumer detected</option><option value="nopub">No publisher detected</option><option value="both">Has publisher and consumer</option></select>
-      <select data-f="sort" aria-label="Sort"><option value="name:asc">Sort: name A–Z</option><option value="name:desc">Sort: name Z–A</option><option value="ns:desc">Most consumers</option><option value="np:desc">Most publishers</option></select>
-      <span class="muted" data-f="count"></span></div>
+  return `<div class="tools" data-table="#tt"><input data-f="q" type="search" placeholder="Filter by topic name…">
+    <select data-f="pub">${opt(uniq(D.topics.flatMap((t) => t.pubs)), 'Any publisher / owner')}</select>
+    <select data-f="sub">${opt(uniq(D.topics.flatMap((t) => t.subs)), 'Any consumer')}</select>
+    <select data-f="scope" aria-label="Topic type"><option value="">Internal &amp; external</option><option value="internal">Internal only</option><option value="inbound">From external (inbound)</option><option value="outbound">To external (outbound)</option></select>
+    <select data-f="has"><option value="">All topics</option><option value="nosub">No consumer detected</option><option value="nopub">No publisher detected</option><option value="both">Has publisher and consumer</option></select>
+    <select data-f="sort"><option value="name:asc">Sort: name A–Z</option><option value="name:desc">Name Z–A</option><option value="ns:desc">Most consumers</option><option value="np:desc">Most publishers</option></select>
+    <span class="muted" data-f="count"></span></div>
     <table id="tt"><thead><tr><th>Topic</th><th>Type</th><th>Cloud console</th><th>Publisher / owner</th><th>Consumers</th></tr></thead><tbody>${D.topics
       .map((t) => `<tr data-name="${esc(t.name.toLowerCase())}" data-pubs="${esc(pipe(t.pubs))}" data-subs="${esc(pipe(t.subs))}" data-np="${t.pubs.length}" data-ns="${t.subs.length}" data-scope="${t.scope.kind}"><td>${t.proto ? `<a href="${esc(t.proto)}" target="_blank" rel="noopener" title="Open the .proto definition on GitHub"><code>${esc(t.name)}</code> ↗</a>` : `<a href="#/topic/${enc(t.name)}"><code>${esc(t.name)}</code></a>`}</td><td>${scopeBadge(t.scope)}</td><td>${consoleLinks(t)}</td><td>${t.pubs.map(svcLink).join(' ') || '—'}</td><td>${t.subs.map(svcLink).join(' ') || '—'}</td></tr>`)
       .join('')}</tbody></table>`;
@@ -253,77 +139,21 @@ function topics() {
 function stores() {
   const types = [...new Set(D.stores.map((s) => s.type))].sort();
   const users = [...new Set(D.stores.flatMap((s) => s.owners))].sort();
-  return `<h2>Data stores</h2><p class="lead">Databases, buckets and indexes detected from Terraform (and Elasticsearch where a service describes using it).</p>
-    <div class="tools" data-table="#st">
-      <input data-f="q" type="search" placeholder="Filter by name…" aria-label="Filter data stores">
-      <select data-f="type" aria-label="Type"><option value="">Any type</option>${types.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
-      <select data-f="by" aria-label="Used by"><option value="">Used by anyone</option>${users.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
-      <select data-f="sort" aria-label="Sort"><option value="name:asc">Sort: name A–Z</option><option value="type:asc">Type</option><option value="ns:desc">Most users</option></select>
-      <span class="muted" data-f="count"></span></div>
+  return `<div class="tools" data-table="#st"><input data-f="q" type="search" placeholder="Filter by name…">
+    <select data-f="type"><option value="">Any type</option>${types.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+    <select data-f="by"><option value="">Used by anyone</option>${users.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+    <select data-f="sort"><option value="name:asc">Sort: name A–Z</option><option value="type:asc">Type</option><option value="ns:desc">Most users</option></select>
+    <span class="muted" data-f="count"></span></div>
     <table id="st"><thead><tr><th>Name</th><th>Type</th><th>Used by</th></tr></thead><tbody>${D.stores
       .map((s) => `<tr data-name="${esc(s.name.toLowerCase())}" data-type="${esc(s.type)}" data-owners="${esc(`|${s.owners.join('|')}|`)}" data-ns="${s.owners.length}"><td>${esc(s.name)}${s.note ? ` <code>${esc(s.note)}</code>` : ''}${s.inferred ? ' <span class="badge mute">inferred</span>' : ''}</td><td>${esc(s.type)}</td><td>${s.owners.map(svcLink).join(' ')}${s.via ? `<br><span class="muted">indexed via</span> ${svcLink(s.via)}` : s.provider ? `<br><span class="muted">cluster provisioned by</span> ${svcLink(s.provider)}` : ''}</td></tr>`)
       .join('')}</tbody></table>`;
-}
-// Live filtering and sorting for any .tools bar: tables (data-table) and component cards (data-cards).
-function bindTools() {
-  document.querySelectorAll('.tools').forEach((bar) => {
-    if (!bar.dataset.table && bar.dataset.cards === undefined) return;
-    const val = (k) => bar.querySelector(`[data-f="${k}"]`)?.value || '';
-    const tbl = bar.dataset.table ? document.querySelector(bar.dataset.table) : null;
-    const cmp = (k, a, b) => { const x = a.dataset[k] ?? '', y = b.dataset[k] ?? ''; return Number.isNaN(Number(x)) || Number.isNaN(Number(y)) ? String(x).localeCompare(y) : Number(x) - Number(y); };
-    const order = (rows, parent) => {
-      const [k, dir] = (val('sort') || '').split(':');
-      if (!k) return;
-      rows.sort((a, b) => cmp(k, a, b));
-      if (dir === 'desc') rows.reverse();
-      rows.forEach((r) => parent.appendChild(r));
-    };
-    const run = () => {
-      const q = val('q').trim().toLowerCase();
-      let shown = 0, total = 0;
-      if (tbl) {
-        const body = tbl.tBodies[0];
-        const rows = [...body.rows];
-        const has = val('has');
-        for (const r of rows) {
-          const d = r.dataset;
-          const ok = (!q || d.name.includes(q)) && (!val('pub') || (d.pubs || '').includes(`|${val('pub')}|`)) && (!val('sub') || (d.subs || '').includes(`|${val('sub')}|`))
-            && (!val('scope') || d.scope === val('scope')) && (!val('type') || d.type === val('type')) && (!val('by') || (d.owners || '').includes(`|${val('by')}|`)) && (!val('method') || d.m === val('method'))
-            && (!has || (has === 'nosub' ? d.ns === '0' : has === 'nopub' ? d.np === '0' : d.ns !== '0' && d.np !== '0'));
-          r.hidden = !ok; total++; if (ok) shown++;
-        }
-        order(rows, body);
-      } else {
-        const lane = val('lane'), has = val('has');
-        document.querySelectorAll('section.lane').forEach((sec) => {
-          const cards = [...sec.querySelectorAll('.card')];
-          let any = false;
-          for (const c of cards) {
-            const ok = (!lane || sec.dataset.lane === lane) && (!has || c.dataset[has] !== '0') && (!val('wf') || (c.dataset.wf || '').includes(`|${val('wf')}|`)) && (!q || c.dataset.name.includes(q));
-            c.hidden = !ok; total++; if (ok) { any = true; shown++; }
-          }
-          sec.hidden = !any;
-          order(cards, sec.querySelector('.cards'));
-        });
-      }
-      const c = bar.querySelector('[data-f="count"]');
-      if (c) c.textContent = `${shown} of ${total}`;
-    };
-    bar.addEventListener('input', run);
-    bar.addEventListener('change', run);
-    run();
-  });
-  document.querySelectorAll('input[data-chipfilter]').forEach((inp) => inp.addEventListener('input', () => {
-    const q = inp.value.trim().toLowerCase();
-    document.querySelectorAll(`${inp.dataset.chipfilter} .chip`).forEach((c) => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); });
-  }));
 }
 const skillInfo = (H, cmd) => {
   const st = (title, inner) => `<li><b>${title}</b>${inner}</li>`;
   return `<ol class="steps-help">
     ${st('Check prerequisites', '<p>Node.js 20+, <code>git</code>, <code>tar</code>, GitHub CLI (<code>gh</code> 2.90+) logged in with read access to the repos you want documented.</p>' + cmd('node --version\ngh auth login\ngh auth status'))}
-    ${st('Install the skill (once)', '<p>No copying of files. Installs for GitHub Copilot, and works for other agents via <code>--agent</code>:</p>' + cmd('gh skill install racho8/architecture-hub-skill architecture-hub'))}
-    ${st('Generate the hub', '<p>Create an empty folder, start Copilot CLI in it and say (replace the org and the repo-name term):</p>' + cmd('Set up an architecture hub for GitHub org <org> with repos containing <term>') + '<p>Copilot creates the config, extracts the latest default branch of every non-archived matching repo and renders <code>output/index.html</code> and <code>output/v2.html</code>.</p>')}
+    ${st('Install the skill (once)', '<p>No copying of files. Installs for GitHub Copilot, and works for other agents via <code>--agent</code>:</p>' + cmd('gh skill install ravichow/architecture-hub-skill architecture-hub'))}
+    ${st('Generate the hub', '<p>Create an empty folder, start Copilot CLI in it and say (replace the org and the repo-name term):</p>' + cmd('Set up an architecture hub for GitHub org <org> with repos containing <term>') + '<p>Copilot creates the config, extracts the latest default branch of every non-archived matching repo and renders <code>output/index.html</code>.</p>')}
     ${st('Let Copilot write the texts', '<p>It then writes purpose, "why A calls B" and main sequences from the extracted facts. If it did not, say:</p>' + cmd('Regenerate architecture hub'))}
     ${st('Tune the config (optional)', '<p>Edit <code>architecture-hub.config.json</code> in your folder: <code>include</code>/<code>exclude</code>, <code>lanes</code> (pipeline stages), <code>labels</code>, <code>product</code>, <code>externals</code>, <code>gcp.projects</code>, <code>curl</code>. Ask Copilot to re-render afterwards.</p>')}
     ${st('Refresh, update and share', '<p>Say "Regenerate architecture hub" whenever code changes. Update the skill itself with <code>gh skill update</code>. Host the <code>output</code> folder on any static server or GitHub Pages; it works offline.</p>')}
@@ -334,51 +164,214 @@ function help() {
   const cmd = (c) => `<pre class="code"><button class="btn copy" data-copy="${esc(c)}">Copy</button><code>${esc(c)}</code></pre>`;
   const base = `cd ${H.configDir}\nnode ${H.run}`;
   const body = (txt, c) => `<p>${txt}</p>${cmd(c)}`;
-  return `<h2>How to refresh this page</h2>
-    <p class="lead">This page is a snapshot (generated ${esc(H.generated)}). It is rebuilt from the latest <code>main</code> of every non-archived repo in <b>${esc(H.org)}</b> that matches the config. Archived repos are always skipped.</p>
-    ${section('Easiest: ask Copilot', null, `<p>In a Copilot CLI session with the <code>architecture-hub</code> skill installed, say:</p>${cmd('Regenerate the architecture hub')}<p>It refreshes changed repos, rewrites descriptions that are stale, and re-renders this page.</p>`, true)}
-    ${section('Commands (terminal)', null, body('Normal refresh: only repos whose main changed are re-extracted.', `${base}`) + body('Full refresh: re-extract every repo (about 25 seconds).', `${base} --full`) + body('Only some repos:', `${base} --repos repo-a,repo-b`) + body('Check what is stale without changing anything:', `${base} --check`) + body('Re-render from existing data (no GitHub calls):', `${base} --render-only`), true)}
+  return `<p class="lead">This page is a snapshot (generated ${esc(H.generated)}), rebuilt from the latest <code>main</code> of every non-archived repo in <b>${esc(H.org)}</b> that matches the config.</p>
+    ${section('Easiest: ask Copilot', null, `<p>In a Copilot CLI session with the <code>architecture-hub</code> skill installed, say:</p>${cmd('Regenerate the architecture hub')}`, true)}
+    ${section('Commands (terminal)', null, body('Normal refresh: only repos whose main changed are re-extracted.', base) + body('Full refresh: re-extract every repo (about 25 seconds).', `${base} --full`) + body('Only some repos:', `${base} --repos repo-a,repo-b`) + body('Check what is stale without changing anything:', `${base} --check`) + body('Re-render from existing data (no GitHub calls):', `${base} --render-only`), true)}
     ${section('Requirements', null, '<ul><li>Node.js 20 or newer. No npm install.</li><li>GitHub CLI (<code>gh</code>) logged in with access to the org: <code>gh auth status</code>.</li></ul>', false)}
     ${section('What "Stale since" means', null, '<p>The repo\'s <code>main</code> changed after its description was written. Facts (endpoints, topics, stores) are always fresh; only the short text is old. Ask Copilot to "refresh the pending descriptions" to clear it.</p>', false)}
     ${section('Set up for another team: step by step', null, skillInfo(H, cmd), true)}`;
 }
-const notFound = () => '<p class="empty">Not found. <a href="#/">Back to overview</a></p>';
+const TABS = [['dir', `Service directory`, REAL.length, directory], ['topics', 'Pub/Sub topics', D.topics.length, topics], ['stores', 'Data stores', D.stores.length, stores], ['help', 'How to refresh', null, help]];
 
-// ---------- router ----------
-function route() {
-  const q = $('#q').value;
-  const parts = decodeURIComponent(location.hash.slice(1) || '/').split('/');
-  const view = parts[1] || '';
-  const arg = parts.slice(2).join('/');
-  const el = $('#main');
-  el.innerHTML = view === 'svc' ? service(arg) : view === 'topic' ? topic(arg) : view === 'topics' ? topics() : view === 'stores' ? stores() : view === 'help' ? help() : overview(q);
-  markActive();
-  bindTools();
-  if (!el.dataset.keep) window.scrollTo(0, 0);
+// ---------- side panel ----------
+const kv = (s) => `<dl class="kv"><dt>Stack</dt><dd>${s.stack.length ? s.stack.map(esc).join(', ') : '—'}</dd>
+  <dt>Deployment</dt><dd>${s.deploy.length ? s.deploy.map((c) => `${esc(c.name)} <span class="muted">(${esc(c.type)})</span>`).join(', ') : '—'}</dd>
+  <dt>Container</dt><dd>${s.hasDockerfile ? 'Dockerfile present' : '—'}</dd>
+  <dt>Owner</dt><dd>${s.owner ? esc(s.owner) : '—'}</dd>
+  <dt>Source</dt><dd><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.fullName)}</a><br><code>${esc(s.branch)}@${esc(s.sha)}</code> · ${esc(s.commitDate)}</dd></dl>`;
+function pane(s, tab) {
+  if (tab === 'overview') {
+    const resp = s.resp.length ? `<ul>${s.resp.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '';
+    const what = resp || s.notes ? `${resp}${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}` : '<p class="empty">No detailed description yet. Ask Copilot to refresh descriptions for this hub.</p>';
+    return `${section('What it does', null, what, true)}${s.sequences?.length ? section('Main sequences', plural(s.sequences.length, 'flow'), seqSec(s), true) : ''}${s.workflows?.length ? section('CI workflows', null, wfSec(s), false) : ''}${s.roles?.length ? section('Access roles', null, rolesSec(s), true) : ''}${s.external ? '' : section('Repository activity', null, activity(s), true)}${section('Tech, deployment & source', null, kv(s), false)}`;
+  }
+  if (tab === 'flow') {
+    const n = s.topicsOut.length + s.topicsIn.length;
+    const filter = n > 12 ? '<div class="tools"><input data-chipfilter="#tp" type="search" placeholder="Filter this service\'s topics…"></div>' : '';
+    return `${section('Receives from', s.upstream.length, chips(s.upstream, svcLink), true)}${section('Sends to', s.downstream.length, chips(s.downstream, svcLink), true)}
+      ${section('Pub/Sub topics', plural(n, 'topic'), `${filter}${topicLegend}<div id="tp"><h4 class="muted">Publishes / owns (${s.topicsOut.length})</h4>${chips(s.topicsOut, topicLink)}<h4 class="muted">Consumes (${s.topicsIn.length})</h4>${chips(s.topicsIn, topicLink)}</div>`, n > 0 && n <= 12)}
+      ${section('How it connects', `${s.relsOut.length} out · ${s.relsIn.length} in`, relSection(s), true)}`;
+  }
+  if (tab === 'data') {
+    const list = s.stores.length
+      ? `<ul>${s.stores.map((x) => `<li>${esc(x.name)} <span class="muted">· ${esc(x.type)}${x.note ? ` · <code>${esc(x.note)}</code>` : ''}</span>${x.via ? ` <span class="muted">· indexed via</span> ${svcLink(x.via)}` : x.provider ? ` <span class="muted">· cluster provisioned by</span> ${svcLink(x.provider)}` : ''}${x.inferred ? ' <span class="badge mute" title="Inferred because the service description mentions Elasticsearch">inferred</span>' : ''}</li>`).join('')}</ul>`
+      : '<p class="empty">None detected.</p>';
+    const el = s.elastic.length
+      ? section('Elastic Cloud environments', plural(s.elastic.length, 'environment'),
+        `${s.elastic.map((e) => `<div class="env"><span class="m">${esc(e.env)}</span> ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener"><code>${esc(e.url)}</code></a>` : '—'}<br><span class="muted">cluster <code>${esc(e.cluster)}</code> · project <code>${esc(e.project)}</code></span></div>`).join('')}
+         <p class="muted">URLs are derived from the Terraform <code>cluster_name</code> and <code>region</code>. The live endpoint is a Terraform output, so confirm it in the Elastic Cloud console. Only dev and prod exist in this repo.</p>`, true)
+      : '';
+    return `${section('Data stores', s.stores.length, list, true)}${el}`;
+  }
+  const grpc = s.grpc.length ? section('gRPC services', s.grpc.length, s.grpc.map((g) => `<p><b>${esc(g.name)}</b><br><span class="muted">${g.rpcs.map(esc).join(', ')}</span></p>`).join(''), false) : '';
+  return `${section('REST endpoints', s.endpoints.length, s.endpoints.length ? epTable(s) : '<p class="empty">None detected.</p>', s.endpoints.length > 0 && s.endpoints.length <= 8)}${grpc}`;
 }
-$('#q').addEventListener('input', () => {
-  renderNav($('#q').value);
-  const h = location.hash;
-  if (!h || h === '#/') { const y = scrollY; route(); scrollTo(0, y); }
-  else if ($('#q').value && h !== '#/topics' && h !== '#/stores') location.hash = '#/';
-});
-addEventListener('hashchange', route);
-$('#home').addEventListener('click', () => { $('#q').value = ''; renderNav(''); if (location.hash === '' || location.hash === '#/') route(); });
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('.copy');
-  if (b) { navigator.clipboard?.writeText(b.dataset.copy); b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1200); }
-});
-const hl = (repo) => {
+let cur = null;
+function openService(name, tab = 'overview') {
+  const s = svcByName[name];
+  if (!s) return;
+  cur = { name, tab };
+  const nt = s.topicsOut.length + s.topicsIn.length;
+  const tabs = [['overview', 'Overview', null], ['flow', 'Flow', s.upstream.length + s.downstream.length + nt], ['data', 'Data', s.stores.length + s.elastic.length], ['api', 'API', s.endpoints.length + s.grpc.length]];
+  const badges = [
+    s.descState === 'outdated' ? `<span class="badge warn" title="main changed after the description was written">Stale since ${esc(s.commitDate)}</span>` : '',
+    s.descState === 'missing' ? '<span class="badge mute">auto summary</span>' : '',
+  ].join(' ');
+  const box = (t, items) => `<div class="mbox"><h5>${t}</h5>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
+  $('#panel').innerHTML = `<div class="ph"><button class="x" data-close aria-label="Close">×</button><div class="crumb">${esc(s.lane)}</div><h3>${esc(nm(s))}</h3><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ View architecture diagram</button>${s.external ? '' : ghLink(s)}${badges}<p class="lead">${esc(s.purpose || 'No description available.')}</p>
+    <div class="mflow">${box('Receives from', s.upstream)}<div class="arr">➜</div><div class="mbox me">${esc(s.repo)}</div><div class="arr">➜</div>${box('Sends to', s.downstream)}</div>
+    <div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div></div>
+    <div class="pb">${pane(s, tab)}</div>`;
+  $('#panel').classList.add('open');
+  $('#panel .pb').scrollTop = 0;
+  bindTools($('#panel'));
+  mark(name);
+  $(`.vc[data-repo="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function openTopic(name) {
+  const t = topicByName[name];
+  if (!t) return;
+  cur = { topic: name };
+  $('#panel').innerHTML = `<div class="ph"><button class="x" data-close aria-label="Close">×</button><div class="crumb">Pub/Sub topic</div><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
+    <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div>`;
+  $('#panel').classList.add('open');
+  mark(null);
+}
+function closePanel() { $('#panel').classList.remove('open'); cur = null; mark(null); }
+
+// highlight related services on the blueprint
+function mark(sel) {
+  const s = sel && svcByName[sel];
+  $$('.vc').forEach((c) => {
+    c.classList.toggle('sel', c.dataset.repo === sel);
+    c.classList.toggle('up', !!s && s.upstream.includes(c.dataset.repo));
+    c.classList.toggle('down', !!s && s.downstream.includes(c.dataset.repo));
+  });
+}
+const hover = (repo) => {
+  if (cur?.name) return;
   const s = repo && svcByName[repo];
   const rel = s ? new Set([repo, ...s.upstream, ...s.downstream]) : null;
-  document.querySelectorAll('.fchip').forEach((c) => {
+  $$('.vc').forEach((c) => {
     c.classList.toggle('dim', !!rel && !rel.has(c.dataset.repo));
     c.classList.toggle('up', !!s && s.upstream.includes(c.dataset.repo));
     c.classList.toggle('down', !!s && s.downstream.includes(c.dataset.repo));
   });
 };
-document.addEventListener('mouseover', (e) => { const c = e.target.closest('.fchip'); if (c) hl(c.dataset.repo); });
-document.addEventListener('mouseout', (e) => { if (e.target.closest('.fchip')) hl(null); });
+
+// ---------- filters ----------
+function bindTools(root) {
+  $$('.tools', root).forEach((bar) => {
+    if (!bar.dataset.table) return;
+    const val = (k) => bar.querySelector(`[data-f="${k}"]`)?.value || '';
+    const tbl = $(bar.dataset.table, root);
+    const cmp = (k, a, b) => { const x = a.dataset[k] ?? '', y = b.dataset[k] ?? ''; return Number.isNaN(Number(x)) || Number.isNaN(Number(y)) ? String(x).localeCompare(y) : Number(x) - Number(y); };
+    const run = () => {
+      const q = val('q').trim().toLowerCase(), has = val('has');
+      const body = tbl.tBodies[0], rows = [...body.rows];
+      let shown = 0;
+      for (const r of rows) {
+        const d = r.dataset;
+        const hasOk = !has || (['ep', 'tp', 'st'].includes(has) ? d[has] !== '0' : has === 'nosub' ? d.ns === '0' : has === 'nopub' ? d.np === '0' : d.ns !== '0' && d.np !== '0');
+        const ok = (!q || d.name.includes(q)) && hasOk && (!val('wf') || (d.wf || '').includes(`|${val('wf')}|`)) && (!val('lane') || d.lane === val('lane')) && (!val('pub') || (d.pubs || '').includes(`|${val('pub')}|`)) && (!val('sub') || (d.subs || '').includes(`|${val('sub')}|`))
+          && (!val('scope') || d.scope === val('scope')) && (!val('type') || d.type === val('type')) && (!val('by') || (d.owners || '').includes(`|${val('by')}|`)) && (!val('method') || d.m === val('method'));
+        r.hidden = !ok; if (ok) shown++;
+      }
+      const [k, dir] = (val('sort') || '').split(':');
+      if (k) { rows.sort((a, b) => cmp(k, a, b)); if (dir === 'desc') rows.reverse(); rows.forEach((r) => body.appendChild(r)); }
+      const c = bar.querySelector('[data-f="count"]');
+      if (c) c.textContent = `${shown} of ${rows.length}`;
+    };
+    bar.addEventListener('input', run);
+    bar.addEventListener('change', run);
+    run();
+  });
+  $$('input[data-chipfilter]', root).forEach((inp) => inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    $$(`${inp.dataset.chipfilter} .chip`, root).forEach((c) => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); });
+  }));
+}
+
+// ---------- page ----------
+const total = (f) => REAL.reduce((n, s) => n + f(s), 0);
+$('#main').innerHTML = `
+  <h2>${esc(D.title)}</h2>
+  <p class="lead">${REAL.length} active services. Click one to see what it does and how it connects.</p>
+  <div class="stats"><div class="stat"><b>${REAL.length}</b><span>services</span></div><a class="stat" href="#tabs" data-goto="topics"><b>${D.topics.length}</b><span>Pub/Sub topics ↓</span></a><a class="stat" href="#tabs" data-goto="stores"><b>${D.stores.length}</b><span>data stores ↓</span></a><div class="stat"><b>${total((s) => s.endpoints.length)}</b><span>API endpoints</span></div></div>
+  <div class="searchbox"><input id="q" type="search" placeholder="Search any service, topic, endpoint, database…" aria-label="Search"><span id="qn" class="muted"></span></div>
+  <div class="pills" id="pills"><button class="pill on" data-stage="">All ${REAL.length} services</button>${D.lanes.filter((l) => D.services.some((s) => s.lane === l.name)).map((l, i) => `<button class="pill" data-stage="${esc(l.name)}">${i + 1} · ${esc(l.name)}</button>`).join('')}</div>
+  ${blueprint()}
+  <div class="tabs" id="tabs">${TABS.map(([k, l, c], i) => `<button data-tab="${k}" class="${i ? '' : 'on'}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div>
+  ${TABS.map(([k, , , fn], i) => `<div class="tabpane" id="tab-${k}"${i ? ' hidden' : ''}>${fn()}</div>`).join('')}`;
+bindTools($('#main'));
+
+const applyFilter = () => {
+  const q = $('#q').value.trim().toLowerCase(), stage = $('#pills .on').dataset.stage;
+  let n = 0;
+  $$('.vc').forEach((c) => {
+    const s = svcByName[c.dataset.repo];
+    const ok = (!q || s.search.includes(q)) && (!stage || s.lane === stage);
+    c.classList.toggle('off', !ok);
+    if (ok) n++;
+  });
+  $$('.col,.extra').forEach((c) => c.classList.toggle('off', !!stage && c.dataset.lane !== stage));
+  $('#qn').textContent = q || stage ? `${n} match` : '';
+  return n;
+};
+$('#q').addEventListener('input', applyFilter);
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const hit = $$('.vc:not(.off)');
+  if (hit.length === 1) location.hash = `#/svc/${enc(hit[0].dataset.repo)}`;
+});
+$('#pills').addEventListener('click', (e) => {
+  const b = e.target.closest('.pill');
+  if (!b) return;
+  $$('#pills .pill').forEach((x) => x.classList.toggle('on', x === b));
+  applyFilter();
+});
+$('#main').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (!g) return;
+  e.preventDefault();
+  $(`#tabs [data-tab="${g.dataset.goto}"]`).click();
+  $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('#tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $$('.tabpane').forEach((p) => { p.hidden = p.id !== `tab-${b.dataset.tab}`; });
+});
+document.addEventListener('click', (e) => {
+  const cp = e.target.closest('.copy');
+  if (cp) { navigator.clipboard?.writeText(cp.dataset.copy); cp.textContent = 'Copied'; setTimeout(() => (cp.textContent = 'Copy'), 1200); return; }
+  if (e.target.closest('[data-close]')) { history.replaceState(null, '', location.pathname); closePanel(); return; }
+  const v = e.target.closest('.vc');
+  if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
+  const pt = e.target.closest('[data-ptab]');
+  if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
+});
+document.addEventListener('mouseover', (e) => { const c = e.target.closest('.vc'); if (c) hover(c.dataset.repo); });
+document.addEventListener('mouseout', (e) => { if (e.target.closest('.vc')) hover(null); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) { history.replaceState(null, '', location.pathname); closePanel(); } });
+function route() {
+  const [, view, ...rest] = decodeURIComponent(location.hash.slice(1) || '/').split('/');
+  const arg = rest.join('/');
+  if (view === 'svc' && svcByName[arg]) openService(arg);
+  else if (view === 'topic' && topicByName[arg]) openTopic(arg);
+  else closePanel();
+}
+addEventListener('hashchange', route);
+$('#home').addEventListener('click', (e) => {
+  e.preventDefault();
+  history.replaceState(null, '', location.pathname);
+  closePanel();
+  $('#q').value = '';
+  $('#pills .pill').click();
+  $('#tabs button').click();
+  scrollTo(0, 0);
+});
 $('#theme').onclick = () => {
   const r = document.documentElement;
   r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -391,6 +384,5 @@ $('#dl-mmd').onclick = () => {
   a.click();
 };
 try { const th = localStorage.getItem('hub-theme'); if (th) document.documentElement.dataset.theme = th; else if (matchMedia('(prefers-color-scheme:dark)').matches) document.documentElement.dataset.theme = 'dark'; } catch {}
-renderNav('');
 route();
 })();

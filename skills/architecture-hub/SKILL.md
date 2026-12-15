@@ -47,7 +47,7 @@ Let `SKILL_DIR` be this skill's folder and `CONFIG` the user's config file.
 4. Read `<dataDir>/pending-descriptions.json`. For each pending repo, read `<dataDir>/facts/<repo>.json`
    and write `<dataDir>/descriptions/<repo>.json`:
    ```json
-   { "sha": "<facts.sha>", "purpose": "one sentence", "responsibilities": ["…"], "notes": "optional, short", "relations": { "<other-service>": "one sentence: why this service calls/feeds it" }, "sequences": [ { "title": "…", "trigger": "…", "steps": ["…"] } ] }
+   { "sha": "<facts.sha>", "purpose": "one sentence", "responsibilities": ["…"], "notes": "optional, short", "relations": { "<other-service>": "one sentence: why this service calls/feeds it" }, "sequences": [ { "title": "…", "trigger": "…", "steps": ["…"] } ], "endpointFlows": { "POST /labels/sync": { "what": "1-2 sentences of business logic", "steps": ["input read", "stores read/written (create/update/delete)", "topics published and to whom", "services called"] } } }
    ```
    Rules: use only what is in the facts file (no guessing); keep `purpose` to one sentence; never include
    secrets or URLs with credentials; copy `sha` exactly so the page can mark the text as current.
@@ -64,9 +64,11 @@ Let `SKILL_DIR` be this skill's folder and `CONFIG` the user's config file.
   Long lists are collapsed. Services that mention Elasticsearch get an inferred "Elasticsearch index" store;
   a repo with Elastic Cloud tfvars (`cluster_name`, `region`) lists each environment with a derived URL
   `https://<cluster_name>.es.<region>.gcp.cloud.es.io` (the live endpoint is a Terraform output; verify it).
-- Two layouts are written on every run: `index.html` (sidebar + detail pages) and `v2.html` (blueprint view:
-  stage columns with slim cards, a right-hand detail panel with Overview / Flow / Data / API tabs, and
-  bottom tabs for the service directory, Pub/Sub topics, data stores and refresh help). Same data in both.
+- One page, `index.html` (blueprint view: stage columns with slim cards, a right-hand detail panel with Overview / Flow /
+  Data / API tabs, and bottom tabs for the service directory, Pub/Sub topics, data stores and refresh help).
+- API tab: each endpoint has a collapsible "How it works" (business logic, data read/written, topics published, services called)
+  from `endpointFlows`, plus a sample curl. Write flows only for real business endpoints (skip health/swagger), key = `METHOD /path`
+  exactly as in the facts file, and only from code you actually read; never guess.
 - Filters and sorting: overview (text, stage, has endpoints/topics/stores, sort), Pub/Sub topics (name,
   publisher/owner, consumer, coverage, sort), Data stores (type, used by, sort), endpoint tables (path, method).
 - Topic view: publishers and consumers; Pub/Sub topics and Data stores index pages.

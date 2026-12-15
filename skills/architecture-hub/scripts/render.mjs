@@ -239,7 +239,7 @@ export function render(cfg) {
       repo: s.repo, fullName: s.fullName, url: s.url, branch: s.branch, sha: s.sha.slice(0, 7), commitDate: day(s.commitDate),
       lane: s.lane || assignLane(s, cfg.lanes), label: cfg.labels?.[s.repo] || "", external: !!s.external, purpose: s.purpose, resp: s.desc?.responsibilities || [], notes: s.desc?.notes || '',
       descState: s.descState, owner: s.catalog?.owner || '', stack: s.stack, hasDockerfile: !!s.hasDockerfile,
-      deploy: s.infra.compute, stores: s.infra.stores, elastic: s.infra.elastic || [], grpc: s.grpc, endpoints: s.endpoints.map((e) => ({ m: e.method, p: e.path })),
+      deploy: s.infra.compute, stores: s.infra.stores, elastic: s.infra.elastic || [], grpc: s.grpc, endpoints: s.endpoints.map((e) => ({ m: e.method, p: e.path, flow: s.desc?.endpointFlows?.[`${e.method} ${e.path}`] || null })),
       topicsOut, topicsIn, upstream, downstream, calls,
       relsOut: downstream.map((d) => relBetween(s.repo, d)).filter(Boolean),
       relsIn: upstream.map((u) => relBetween(u, s.repo)).filter(Boolean),
@@ -276,28 +276,16 @@ export function render(cfg) {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(cfg.title)}</title>
-<style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}</style></head><body>
+<style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'app2.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}</style></head><body>
 <header class="top"><h1><a class="home" href="#/" id="home" title="Back to the landing page">${esc(cfg.title)}</a></h1><span class="meta">Generated ${generated} · ${services.length} services${staleCount ? ` · ${staleCount} stale` : ''}</span><button class="btn" id="dl-mmd" title="Download a Mermaid diagram source">Export .mmd</button><button class="btn" id="theme">Light / Dark</button></header>
-<div class="app"><aside class="side"><input id="q" type="search" placeholder="Search services, topics, endpoints…" aria-label="Search"><nav class="nav" id="nav"></nav></aside><main class="main" id="main"></main></div>
+<main class="wrap" id="main"></main><aside id="panel" aria-label="Service details"></aside>
 <script type="application/json" id="data">${json}</script>
 <script>${readFileSync(join(ASSETS, 'diagram.js'), 'utf8')}</script>
 <script>${readFileSync(join(ASSETS, 'app.js'), 'utf8')}</script>
 </body></html>`;
 
-  const html2 = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(cfg.title)} (v2)</title>
-<style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'app2.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}</style></head><body>
-<header class="top"><h1><a class="home" href="#/" id="home" title="Back to the landing page">${esc(cfg.title)}</a></h1><span class="meta">Generated ${generated} · ${services.length} services${staleCount ? ` · ${staleCount} stale` : ''}</span><a class="btn" href="index.html" title="Sidebar layout">Classic view</a><button class="btn" id="dl-mmd" title="Download a Mermaid diagram source">Export .mmd</button><button class="btn" id="theme">Light / Dark</button></header>
-<main class="wrap" id="main"></main><aside id="panel" aria-label="Service details"></aside>
-<script type="application/json" id="data">${json}</script>
-<script>${readFileSync(join(ASSETS, 'diagram.js'), 'utf8')}</script>
-<script>${readFileSync(join(ASSETS, 'app2.js'), 'utf8')}</script>
-</body></html>`;
-
   mkdirSync(cfg.outputDir, { recursive: true });
   writeFileSync(join(cfg.outputDir, 'index.html'), html);
-  writeFileSync(join(cfg.outputDir, 'v2.html'), html2);
   writeFileSync(join(cfg.outputDir, 'architecture.mmd'), `${mermaid}\n`);
   mkdirSync(cfg.dataDir, { recursive: true });
   const pendingList = services.filter((s) => s.descState !== 'fresh').map((s) => ({ repo: s.repo, state: s.descState, factsFile: `facts/${s.repo}.json` }));

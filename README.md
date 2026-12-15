@@ -17,7 +17,7 @@ Requires Node.js 20+, `git`, `tar` and the GitHub CLI 2.90+ logged in (`gh auth 
 the repos you want to document.
 
 ```bash
-gh skill install racho8/architecture-hub-skill architecture-hub
+gh skill install ravichow/architecture-hub-skill architecture-hub
 ```
 
 Use `--agent` for other tools (Claude Code, Cursor, Codex, Gemini CLI, …) and `gh skill update` to upgrade.
@@ -29,7 +29,7 @@ In an empty folder, start your agent and say:
 > Set up an architecture hub for GitHub org `<org>` with repos containing `<term>`
 
 The agent creates `architecture-hub.config.json`, extracts every non-archived matching repo, writes the
-descriptions and renders `output/index.html` and `output/v2.html`. Later: **"Regenerate architecture hub"**
+descriptions and renders `output/index.html`. Later: **"Regenerate architecture hub"**
 (only repos whose default branch moved are re-read).
 
 Prefer the terminal? Run it by hand, using the installed skill's folder:
