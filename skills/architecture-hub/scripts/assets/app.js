@@ -207,6 +207,10 @@ function pane(s, tab) {
   return `${section('REST endpoints', s.endpoints.length, s.endpoints.length ? epTable(s) : '<p class="empty">None detected.</p>', s.endpoints.length > 0 && s.endpoints.length <= 8)}${grpc}`;
 }
 let cur = null;
+const SOLO = /[?&]solo=1/.test(location.search);
+if (SOLO) document.body.classList.add('solo');
+const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<button class="wb" data-size title="Make larger / smaller" aria-label="Resize">⤢</button><a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Close (Esc)" aria-label="Close">×</button>`}</div>`;
+const lockScroll = (on) => document.documentElement.classList.toggle('lock', on && !SOLO);
 function openService(name, tab = 'overview') {
   const s = svcByName[name];
   if (!s) return;
@@ -218,11 +222,16 @@ function openService(name, tab = 'overview') {
     s.descState === 'missing' ? '<span class="badge mute">auto summary</span>' : '',
   ].join(' ');
   const box = (t, items) => `<div class="mbox"><h5>${t}</h5>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
-  $('#panel').innerHTML = `<div class="ph"><button class="x" data-close aria-label="Close">×</button><div class="crumb">${esc(s.lane)}</div><h3>${esc(nm(s))}</h3><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ View architecture diagram</button>${s.external ? '' : ghLink(s)}${badges}<p class="lead">${esc(s.purpose || 'No description available.')}</p>
+  const stat = (n, label, tab) => `<button class="hstat${n ? '' : ' zero'}" data-ptab="${tab}"><b>${n}</b><span>${label}</span></button>`;
+  $('#panel').innerHTML = `<div class="ph hero">${winBtns(s.repo)}<div class="hrow"><span class="lane-chip">${esc(s.lane)}</span>${badges}</div>
+    <h3>${esc(nm(s))}</h3>${nm(s) !== s.repo ? `<div class="repo-name">${esc(s.repo)}</div>` : ''}
+    <p class="lead">${esc(s.purpose || 'No description available.')}</p>
+    <div class="hstats">${stat(s.endpoints.length + s.grpc.length, 'API endpoints', 'api')}${stat(nt, 'Pub/Sub topics', 'flow')}${stat(s.stores.length + s.elastic.length, 'Data stores', 'data')}${stat(s.upstream.length, 'Receives from', 'flow')}${stat(s.downstream.length, 'Sends to', 'flow')}</div>
+    <div class="hact"><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ Architecture diagram</button>${s.external ? '' : ghLink(s)}${(s.stack || []).slice(0, 4).map((x) => `<span class="tech">${esc(x)}</span>`).join('')}</div>
     <div class="mflow">${box('Receives from', s.upstream)}<div class="arr">➜</div><div class="mbox me">${esc(s.repo)}</div><div class="arr">➜</div>${box('Sends to', s.downstream)}</div>
     <div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div></div>
     <div class="pb">${pane(s, tab)}</div>`;
-  $('#panel').classList.add('open'); $('#scrim').classList.add('open');
+  $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
   $('#panel .pb').scrollTop = 0;
   bindTools($('#panel'));
   mark(name);
@@ -232,12 +241,12 @@ function openTopic(name) {
   const t = topicByName[name];
   if (!t) return;
   cur = { topic: name };
-  $('#panel').innerHTML = `<div class="ph"><button class="x" data-close aria-label="Close">×</button><div class="crumb">Pub/Sub topic</div><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
+  $('#panel').innerHTML = `<div class="ph">${winBtns(t.name, 'topic')}<div class="crumb">Pub/Sub topic</div><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
     <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div>`;
-  $('#panel').classList.add('open'); $('#scrim').classList.add('open');
+  $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
   mark(null);
 }
-function closePanel() { $('#panel').classList.remove('open'); $('#scrim').classList.remove('open'); cur = null; mark(null); }
+function closePanel() { if (SOLO) return; $('#panel').classList.remove('open'); $('#scrim').classList.remove('open'); lockScroll(false); cur = null; mark(null); }
 
 // highlight related services on the blueprint
 function mark(sel) {
@@ -349,6 +358,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { history.replaceState(null, '', location.pathname); closePanel(); return; }
   const v = e.target.closest('.vc');
   if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
+  if (e.target.closest('[data-size]')) { const p = $('#panel'); p.dataset.size = p.dataset.size === 'l' ? '' : 'l'; return; }
   const pt = e.target.closest('[data-ptab]');
   if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
 });
