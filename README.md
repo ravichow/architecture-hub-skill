@@ -17,7 +17,7 @@ Requires Node.js 20+, `git`, `tar` and the GitHub CLI 2.90+ logged in (`gh auth 
 the repos you want to document.
 
 ```bash
-gh skill install racho8/architecture-hub-skill architecture-hub
+gh skill install ravichow/architecture-hub-skill architecture-hub
 ```
 
 Use `--agent` for other tools (Claude Code, Cursor, Codex, Gemini CLI, …) and `gh skill update` to upgrade.
