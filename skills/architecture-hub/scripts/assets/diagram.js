@@ -156,7 +156,7 @@
     document.querySelector('.hd-overlay')?.remove();
     document.removeEventListener('keydown', onKey);
   }
-  window.HubDiagram = { open, close };
+  window.HubDiagram = { open, close, build };
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-diagram]');
     if (b) open(JSON.parse(document.getElementById('data').textContent), b.dataset.diagram);

@@ -125,3 +125,18 @@ body.solo #panel{inset:0;top:0;left:0;width:100vw;height:100vh;max-height:none;b
 body.solo #panel .ph.hero{padding-left:max(28px,calc((100vw - 1180px)/2));padding-right:max(28px,calc((100vw - 1180px)/2))}
 body.solo #panel .pb{padding-left:max(28px,calc((100vw - 1180px)/2));padding-right:max(28px,calc((100vw - 1180px)/2))}
 @media(max-width:700px){.hstat{min-width:80px}.ph.hero h3{font-size:1.5rem}}
+
+/* single scroll area: hero scrolls away, tab bar stays */
+#panel .pscroll{flex:1;overflow:auto;overscroll-behavior:contain;min-height:0}
+#panel .pb{overflow:visible;flex:none;overscroll-behavior:auto}
+#panel .ph.hero{border-bottom:0;padding-bottom:4px}
+.pbar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:14px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 18px 0 28px;box-shadow:0 4px 10px -8px rgba(0,0,0,.35)}
+.pbar .pname{font-weight:650;white-space:nowrap;max-width:26ch;overflow:hidden;text-overflow:ellipsis}
+.pbar .ptabs{flex:1;max-width:620px}
+.pbar .ptabs button{padding:13px 8px}
+.pbar .wbtns{position:static;margin-left:auto;padding:8px 0}
+.ph.hero h3{padding-right:0}.hrow{padding-right:0}
+.inl-dg{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:6px 10px}
+.hd-legend i{display:inline-block;width:18px;height:0;border-top:2px solid #0b5fff;vertical-align:middle;margin:0 6px 0 12px}.hd-legend i.topic{border-top:2px dashed #e08a00}
+body.solo .pbar{padding-left:max(28px,calc((100vw - 1180px)/2))}
+@media(max-width:700px){.pbar .pname{display:none}}

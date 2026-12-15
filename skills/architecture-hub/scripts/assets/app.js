@@ -188,7 +188,7 @@ function pane(s, tab) {
   if (tab === 'flow') {
     const n = s.topicsOut.length + s.topicsIn.length;
     const filter = n > 12 ? '<div class="tools"><input data-chipfilter="#tp" type="search" placeholder="Filter this service\'s topics…"></div>' : '';
-    return `${section('Receives from', s.upstream.length, chips(s.upstream, svcLink), true)}${section('Sends to', s.downstream.length, chips(s.downstream, svcLink), true)}
+    return `${section('Architecture diagram', null, `<p class="muted">Click a service to open it. Scroll sideways or down for more. <span class="hd-legend"><i class="http"></i>HTTP call<i class="topic"></i>Pub/Sub topic</span></p><div class="inl-dg">${window.HubDiagram.build(D, s.repo)}</div>`, true)}${section('Receives from', s.upstream.length, chips(s.upstream, svcLink), false)}${section('Sends to', s.downstream.length, chips(s.downstream, svcLink), false)}
       ${section('Pub/Sub topics', plural(n, 'topic'), `${filter}${topicLegend}<div id="tp"><h4 class="muted">Publishes / owns (${s.topicsOut.length})</h4>${chips(s.topicsOut, topicLink)}<h4 class="muted">Consumes (${s.topicsIn.length})</h4>${chips(s.topicsIn, topicLink)}</div>`, n > 0 && n <= 12)}
       ${section('How it connects', `${s.relsOut.length} out · ${s.relsIn.length} in`, relSection(s), true)}`;
   }
@@ -214,6 +214,7 @@ const lockScroll = (on) => document.documentElement.classList.toggle('lock', on 
 function openService(name, tab = 'overview') {
   const s = svcByName[name];
   if (!s) return;
+  const cur0 = cur;
   cur = { name, tab };
   const nt = s.topicsOut.length + s.topicsIn.length;
   const tabs = [['overview', 'Overview', null], ['flow', 'Flow', s.upstream.length + s.downstream.length + nt], ['data', 'Data', s.stores.length + s.elastic.length], ['api', 'API', s.endpoints.length + s.grpc.length]];
@@ -223,16 +224,17 @@ function openService(name, tab = 'overview') {
   ].join(' ');
   const box = (t, items) => `<div class="mbox"><h5>${t}</h5>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
   const stat = (n, label, tab) => `<button class="hstat${n ? '' : ' zero'}" data-ptab="${tab}"><b>${n}</b><span>${label}</span></button>`;
-  $('#panel').innerHTML = `<div class="ph hero">${winBtns(s.repo)}<div class="hrow"><span class="lane-chip">${esc(s.lane)}</span>${badges}</div>
+  const prev = cur0?.name === name ? $('#panel .pscroll')?.scrollTop || 0 : 0;
+  $('#panel').innerHTML = `<div class="pscroll"><div class="ph hero"><div class="hrow"><span class="lane-chip">${esc(s.lane)}</span>${badges}</div>
     <h3>${esc(nm(s))}</h3>${nm(s) !== s.repo ? `<div class="repo-name">${esc(s.repo)}</div>` : ''}
     <p class="lead">${esc(s.purpose || 'No description available.')}</p>
     <div class="hstats">${stat(s.endpoints.length + s.grpc.length, 'API endpoints', 'api')}${stat(nt, 'Pub/Sub topics', 'flow')}${stat(s.stores.length + s.elastic.length, 'Data stores', 'data')}${stat(s.upstream.length, 'Receives from', 'flow')}${stat(s.downstream.length, 'Sends to', 'flow')}</div>
-    <div class="hact"><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ Architecture diagram</button>${s.external ? '' : ghLink(s)}${(s.stack || []).slice(0, 4).map((x) => `<span class="tech">${esc(x)}</span>`).join('')}</div>
-    <div class="mflow">${box('Receives from', s.upstream)}<div class="arr">➜</div><div class="mbox me">${esc(s.repo)}</div><div class="arr">➜</div>${box('Sends to', s.downstream)}</div>
-    <div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div></div>
-    <div class="pb">${pane(s, tab)}</div>`;
+    <div class="hact"><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ Full-screen diagram</button>${s.external ? '' : ghLink(s)}${(s.stack || []).slice(0, 4).map((x) => `<span class="tech">${esc(x)}</span>`).join('')}</div></div>
+    <div class="pbar"><span class="pname">${esc(nm(s))}</span><div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div>${winBtns(s.repo)}</div>
+    <div class="pb">${pane(s, tab)}</div></div>`;
+  const sc = $('#panel .pscroll'), hh = $('#panel .hero').offsetHeight;
+  sc.scrollTop = prev ? Math.min(prev, hh) : 0;
   $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
-  $('#panel .pb').scrollTop = 0;
   bindTools($('#panel'));
   mark(name);
   $(`.vc[data-repo="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -241,8 +243,8 @@ function openTopic(name) {
   const t = topicByName[name];
   if (!t) return;
   cur = { topic: name };
-  $('#panel').innerHTML = `<div class="ph">${winBtns(t.name, 'topic')}<div class="crumb">Pub/Sub topic</div><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
-    <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div>`;
+  $('#panel').innerHTML = `<div class="pscroll"><div class="pbar"><span class="pname">Pub/Sub topic</span>${winBtns(t.name, 'topic')}</div><div class="ph"><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
+    <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div></div>`;
   $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
   mark(null);
 }
@@ -358,6 +360,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) { history.replaceState(null, '', location.pathname); closePanel(); return; }
   const v = e.target.closest('.vc');
   if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
+  const dn = e.target.closest('.inl-dg g.n[data-repo]');
+  if (dn) { location.hash = `#/svc/${enc(dn.dataset.repo)}`; return; }
   if (e.target.closest('[data-size]')) { const p = $('#panel'); p.dataset.size = p.dataset.size === 'l' ? '' : 'l'; return; }
   const pt = e.target.closest('[data-ptab]');
   if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
