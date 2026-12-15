@@ -1,0 +1,11 @@
+{
+  "title": "My Team Architecture",
+  "org": "your-github-org",
+  "match": { "nameContains": ["your-product"], "topics": [] },
+  "include": [],
+  "exclude": [],
+  "branch": "",
+  "ghUser": "",
+  "outputDir": "./output",
+  "dataDir": "./data"
+}

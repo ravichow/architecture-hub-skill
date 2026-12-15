@@ -1,0 +1,28 @@
+{
+  "title": "Acme Checkout Architecture",
+  "product": "Checkout",
+  "org": "acme-inc",
+  "match": { "nameContains": ["checkout"], "topics": [] },
+  "exclude": ["checkout-legacy-docs"],
+  "labels": { "checkout-web-admin": "Admin Console" },
+  "roleNote": "Market access uses CHECKOUT_MARKET_<code> groups.",
+  "lanes": [
+    { "name": "Ingestion", "desc": "Data comes in.", "match": ["import", "sync"] },
+    { "name": "Processing", "desc": "Data is enriched and stored.", "match": ["processor", "enrich"] },
+    { "name": "APIs & search", "desc": "Data is served.", "match": ["api", "search"] },
+    { "name": "Tools", "desc": "Admin and operations.", "flow": false, "match": ["admin", "scheduler"] }
+  ],
+  "externals": [
+    {
+      "name": "Partner ERP",
+      "sourceTopics": ["partner-erp"],
+      "sinkTopics": ["^CHECKOUT-"],
+      "sourceLane": "Ingestion",
+      "sinkLane": "APIs & search"
+    }
+  ],
+  "gcp": { "projects": [{ "label": "prod", "id": "acme-checkout-prod", "suffix": "-production" }] },
+  "curl": { "baseUrl": "https://api.example.com", "authHeader": "Authorization: Bearer $TOKEN" },
+  "outputDir": "./output",
+  "dataDir": "./data"
+}
