@@ -278,7 +278,7 @@ export function render(cfg) {
 <title>${esc(cfg.title)}</title>
 <style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'app2.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}</style></head><body>
 <header class="top"><h1><a class="home" href="#/" id="home" title="Back to the landing page">${esc(cfg.title)}</a></h1><span class="meta">Generated ${generated} · ${services.length} services${staleCount ? ` · ${staleCount} stale` : ''}</span><button class="btn" id="dl-mmd" title="Download a Mermaid diagram source">Export .mmd</button><button class="btn" id="theme">Light / Dark</button></header>
-<main class="wrap" id="main"></main><aside id="panel" aria-label="Service details"></aside>
+<main class="wrap" id="main"></main><div id="scrim" data-close></div><aside id="panel" role="dialog" aria-modal="true" aria-label="Service details"></aside>
 <script type="application/json" id="data">${json}</script>
 <script>${readFileSync(join(ASSETS, 'diagram.js'), 'utf8')}</script>
 <script>${readFileSync(join(ASSETS, 'app.js'), 'utf8')}</script>

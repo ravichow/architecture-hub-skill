@@ -222,7 +222,7 @@ function openService(name, tab = 'overview') {
     <div class="mflow">${box('Receives from', s.upstream)}<div class="arr">➜</div><div class="mbox me">${esc(s.repo)}</div><div class="arr">➜</div>${box('Sends to', s.downstream)}</div>
     <div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div></div>
     <div class="pb">${pane(s, tab)}</div>`;
-  $('#panel').classList.add('open');
+  $('#panel').classList.add('open'); $('#scrim').classList.add('open');
   $('#panel .pb').scrollTop = 0;
   bindTools($('#panel'));
   mark(name);
@@ -234,10 +234,10 @@ function openTopic(name) {
   cur = { topic: name };
   $('#panel').innerHTML = `<div class="ph"><button class="x" data-close aria-label="Close">×</button><div class="crumb">Pub/Sub topic</div><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
     <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div>`;
-  $('#panel').classList.add('open');
+  $('#panel').classList.add('open'); $('#scrim').classList.add('open');
   mark(null);
 }
-function closePanel() { $('#panel').classList.remove('open'); cur = null; mark(null); }
+function closePanel() { $('#panel').classList.remove('open'); $('#scrim').classList.remove('open'); cur = null; mark(null); }
 
 // highlight related services on the blueprint
 function mark(sel) {
