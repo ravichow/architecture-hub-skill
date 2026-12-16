@@ -236,7 +236,7 @@ const SOLO = /[?&]solo=1/.test(location.search);
 if (SOLO) document.body.classList.add('solo');
 const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Back to the map" aria-label="Close">×</button>`}</div>`;
 const lockScroll = (on) => document.documentElement.classList.toggle('lock', on && !SOLO);
-function openService(name, tab = 'overview') {
+function openService(name, tab = 'overview', focus = '') {
   const s = svcByName[name];
   if (!s) return;
   const cur0 = cur;
@@ -248,17 +248,26 @@ function openService(name, tab = 'overview') {
     s.descState === 'missing' ? '<span class="badge mute">auto summary</span>' : '',
   ].join(' ');
   const box = (t, items) => `<div class="mbox"><h5>${t}</h5>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
-  const stat = (n, label, tab) => `<button class="hstat${n ? '' : ' zero'}" data-ptab="${tab}"><b>${n}</b><span>${label}</span></button>`;
+  const stat = (n, label, tab, focus) => `<button class="hstat${n ? '' : ' zero'}" data-ptab="${tab}" data-focus="${focus}"><b>${n}</b><span>${label}</span></button>`;
   const prev = cur0?.name === name ? $('#view').scrollTop : 0;
   $('#panel').innerHTML = `<div class="pscroll"><div class="ph hero"><div class="hrow"><span class="lane-chip">${esc(s.lane)}</span>${badges}</div>
     <h3>${esc(nm(s))}</h3>${nm(s) !== s.repo ? `<div class="repo-name">${esc(s.repo)}</div>` : ''}
     <p class="lead">${esc(s.purpose || 'No description available.')}</p>
-    <div class="hstats">${stat(s.endpoints.length + s.grpc.length, 'API endpoints', 'api')}${stat(nt, 'Pub/Sub topics', 'flow')}${stat(s.stores.length + s.elastic.length, 'Data stores', 'data')}${stat(s.upstream.length, 'Receives from', 'flow')}${stat(s.downstream.length, 'Sends to', 'flow')}</div>
+    <div class="hstats">${stat(s.endpoints.length + s.grpc.length, 'API endpoints', 'api', 'REST endpoints')}${stat(nt, 'Pub/Sub topics', 'flow', 'Pub/Sub topics')}${stat(s.stores.length + s.elastic.length, 'Data stores', 'data', 'Data stores')}${stat(s.upstream.length, 'Receives from', 'flow', 'Receives from')}${stat(s.downstream.length, 'Sends to', 'flow', 'Sends to')}</div>
     <div class="hact"><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ Full-screen diagram</button>${s.external ? '' : ghLink(s)}${(s.stack || []).slice(0, 4).map((x) => `<span class="tech">${esc(x)}</span>`).join('')}</div></div>
     <div class="pbar"><span class="pname">${esc(nm(s))}</span><div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div>${winBtns(s.repo)}</div>
     <div class="svcgrid"><div class="pb">${pane(s, tab)}</div>${rail(s)}</div></div>`;
   const hh = $('#panel .hero').offsetHeight;
   $('#view').scrollTop = prev ? Math.min(prev, hh) : 0;
+  if (focus) {
+    const secs = $$('#panel .pb > details.sec');
+    const hit = secs.find((d) => d.querySelector('summary')?.firstChild?.textContent.trim() === focus);
+    if (hit) {
+      secs.forEach((d) => { d.open = d === hit; });
+      const v = $('#view');
+      v.scrollTop += hit.getBoundingClientRect().top - v.getBoundingClientRect().top - ($('#panel .pbar')?.offsetHeight || 0) - 8;
+    }
+  }
   showPanel(); track('svc', name, nm(s));
   if (!SOLO) history.replaceState(null, '', `#/svc/${enc(name)}${tab === 'overview' ? '' : `/${tab}`}`);
   bindTools($('#panel'));
@@ -422,7 +431,7 @@ document.addEventListener('click', (e) => {
     syncChrome(); return;
   }
   const pt = e.target.closest('[data-ptab]');
-  if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
+  if (pt && cur?.name) openService(cur.name, pt.dataset.ptab, pt.dataset.focus || '');
 });
 document.addEventListener('mouseover', (e) => { const c = e.target.closest('.vc'); if (c) hover(c.dataset.repo); });
 document.addEventListener('mouseout', (e) => { if (e.target.closest('.vc')) hover(null); });
