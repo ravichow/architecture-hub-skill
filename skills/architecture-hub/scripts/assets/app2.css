@@ -100,7 +100,7 @@ html{font-size:16px}
 /* scroll lock and sizes */
 html{scrollbar-gutter:stable}html.lock,html.lock body{overflow:hidden}
 #panel .pb{overscroll-behavior:contain}
-#panel[data-size=l]{width:98vw;height:96vh;max-height:96vh}
+#panel.big{width:98vw;height:96vh;max-height:96vh}
 /* redesigned header */
 .ph.hero{padding:18px 28px 0;background:linear-gradient(135deg,var(--accent-bg),var(--panel) 65%)}
 .ph.hero h3{font-size:1.9rem;margin:8px 0 0;letter-spacing:-.01em;padding-right:130px}

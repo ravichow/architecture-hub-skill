@@ -54,6 +54,7 @@
     const centerH = Math.max(120, sideH - GAP);
     const top = 40;
     const cy = top + centerH / 2;
+    const offL = (sideH - rows(L) * (NH + GAP)) / 2, offR = (sideH - rows(R) * (NH + GAP)) / 2;
 
     const out = [];
     const edge = (x1, y1, x2, y2, cls, label) => {
@@ -76,21 +77,21 @@
     const kind = (e) => (e.http.size ? 'http' : 'topic');
 
     L.shown.forEach(([r, e], i) => {
-      const y = top + i * (NH + GAP);
+      const y = top + offL + i * (NH + GAP);
       node(LX, y, r, e.http.size && e.topics.size ? 'calls + events' : e.http.size ? 'calls this service' : 'publishes events');
       edge(LX + NW, y + NH / 2, CX, cy + (i - (L.shown.length - 1) / 2) * 8, kind(e), labelFor(e));
     });
-    if (L.more) out.push(`<text x="${LX + NW / 2}" y="${top + L.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${L.more} more upstream</text>`);
+    if (L.more) out.push(`<text x="${LX + NW / 2}" y="${top + offL + L.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${L.more} more upstream</text>`);
     R.shown.forEach(([r, e], i) => {
-      const y = top + i * (NH + GAP);
+      const y = top + offR + i * (NH + GAP);
       node(RX, y, r, e.http.size && e.topics.size ? 'called + events' : e.http.size ? 'called by this service' : 'consumes events');
       edge(CX + NW, cy + (i - (R.shown.length - 1) / 2) * 8, RX, y + NH / 2, kind(e), labelFor(e));
     });
-    if (R.more) out.push(`<text x="${RX + NW / 2}" y="${top + R.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${R.more} more downstream</text>`);
+    if (R.more) out.push(`<text x="${RX + NW / 2}" y="${top + offR + R.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${R.more} more downstream</text>`);
 
     out.push(`<text x="${LX + NW / 2}" y="22" text-anchor="middle" class="col">UPSTREAM</text><text x="${CX + NW / 2}" y="22" text-anchor="middle" class="col">THIS SERVICE</text><text x="${RX + NW / 2}" y="22" text-anchor="middle" class="col">DOWNSTREAM</text>`);
-    if (!L.shown.length) out.push(`<text x="${LX + NW / 2}" y="${top + 26}" text-anchor="middle" class="none">no upstream found</text>`);
-    if (!R.shown.length) out.push(`<text x="${RX + NW / 2}" y="${top + 26}" text-anchor="middle" class="none">no downstream found</text>`);
+    if (!L.shown.length) out.push(`<text x="${LX + NW / 2}" y="${cy}" text-anchor="middle" class="none">no upstream found</text>`);
+    if (!R.shown.length) out.push(`<text x="${RX + NW / 2}" y="${cy}" text-anchor="middle" class="none">no downstream found</text>`);
 
     const cTop = cy - centerH / 2;
     out.push(`<g class="n self"><rect x="${CX}" y="${cTop}" width="${NW}" height="${centerH}" rx="12"/><text x="${CX + NW / 2}" y="${cTop + 30}" text-anchor="middle" class="t big">${esc(cut(s.label || s.repo, 20))}</text><text x="${CX + NW / 2}" y="${cTop + 50}" text-anchor="middle" class="s">${esc(s.lane)}</text><text x="${CX + NW / 2}" y="${cTop + 74}" text-anchor="middle" class="s">${s.endpoints.length} endpoints</text><text x="${CX + NW / 2}" y="${cTop + 94}" text-anchor="middle" class="s">${s.topicsIn.length} topics in · ${s.topicsOut.length} out</text></g>`);
@@ -101,10 +102,11 @@
     const SW = 182, SH = 50, perRow = 5, rowH = SH + 16;
     let y0 = Math.max(top + sideH, cTop + centerH) + 48;
     if (stores.length) {
-      out.push(`<text x="${LX}" y="${y0 - 26}" class="col" text-anchor="start">DATA STORES</text>`);
+      out.push(`<text x="${W / 2}" y="${y0 - 26}" class="col" text-anchor="middle">DATA STORES</text>`);
       stores.forEach((st, i) => {
         const col = i % perRow, row = Math.floor(i / perRow);
-        const x = LX + col * (SW + 12), y = y0 + row * rowH;
+        const inRow = Math.min(perRow, stores.length - row * perRow);
+        const x = (W - (inRow * SW + (inRow - 1) * 12)) / 2 + col * (SW + 12), y = y0 + row * rowH;
         const k = kindOf(st.type);
         const sub = st.via ? `${k.label} · via ${st.via}` : st.inferred ? `${k.label} (inferred)` : st.note ? `${k.label} · ${st.note}` : k.label;
         out.push(`<path class="e store" d="M${CX + NW / 2},${cTop + centerH} V${y0 - 14} H${x + SW / 2} V${y}"/>`);
@@ -112,7 +114,7 @@
       });
       y0 += Math.ceil(stores.length / perRow) * rowH;
     } else {
-      out.push(`<text x="${LX}" y="${y0 - 20}" class="none" text-anchor="start">No data stores detected for this service.</text>`);
+      out.push(`<text x="${W / 2}" y="${y0 - 20}" class="none" text-anchor="middle">No data stores detected for this service.</text>`);
     }
     usedKinds = [...new Set(stores.map((x) => x.type))];
     const H = y0 + 6;

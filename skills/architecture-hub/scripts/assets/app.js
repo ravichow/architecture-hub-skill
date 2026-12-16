@@ -209,7 +209,7 @@ function pane(s, tab) {
 let cur = null;
 const SOLO = /[?&]solo=1/.test(location.search);
 if (SOLO) document.body.classList.add('solo');
-const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<button class="wb" data-size title="Make larger / smaller" aria-label="Resize">⤢</button><a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Close (Esc)" aria-label="Close">×</button>`}</div>`;
+const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<button class="wb" data-resize title="Make larger / smaller" aria-label="Resize">⤢</button><a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Close (Esc)" aria-label="Close">×</button>`}</div>`;
 const lockScroll = (on) => document.documentElement.classList.toggle('lock', on && !SOLO);
 function openService(name, tab = 'overview') {
   const s = svcByName[name];
@@ -362,7 +362,7 @@ document.addEventListener('click', (e) => {
   if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
   const dn = e.target.closest('.inl-dg g.n[data-repo]');
   if (dn) { location.hash = `#/svc/${enc(dn.dataset.repo)}`; return; }
-  if (e.target.closest('[data-size]')) { const p = $('#panel'); p.dataset.size = p.dataset.size === 'l' ? '' : 'l'; return; }
+  if (e.target.closest('[data-resize]')) { $('#panel').classList.toggle('big'); return; }
   const pt = e.target.closest('[data-ptab]');
   if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
 });
