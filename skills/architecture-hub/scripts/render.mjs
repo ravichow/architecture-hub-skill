@@ -276,9 +276,10 @@ export function render(cfg) {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(cfg.title)}</title>
-<style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'app2.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}</style></head><body>
-<header class="top"><h1><a class="home" href="#/" id="home" title="Back to the landing page">${esc(cfg.title)}</a></h1><span class="meta">Generated ${generated} · ${services.length} services${staleCount ? ` · ${staleCount} stale` : ''}</span><button class="btn" id="dl-mmd" title="Download a Mermaid diagram source">Export .mmd</button><button class="btn" id="theme">Light / Dark</button></header>
-<main class="wrap" id="main"></main><div id="scrim" data-close></div><aside id="panel" role="dialog" aria-modal="true" aria-label="Service details"></aside>
+<style>${readFileSync(join(ASSETS, 'app.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'app2.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'diagram.css'), 'utf8')}\n${readFileSync(join(ASSETS, 'workbench.css'), 'utf8')}</style></head><body>
+<header class="top"><h1><a class="home" href="#/" id="home" title="Back to the landing page">${esc(cfg.title)}</a></h1><span class="meta">Generated ${generated} · ${services.length} services${staleCount ? ` · ${staleCount} stale` : ''}</span><button class="cmdk" id="cmdk" aria-label="Search everything">Jump to anything… <kbd>⌘K</kbd></button><button class="btn" id="dl-mmd" title="Download a Mermaid diagram source">Export .mmd</button><button class="btn" id="theme">Light / Dark</button></header>
+<div id="shell"><nav id="nav" aria-label="Browse"></nav><div id="stage"><div id="tabsbar"></div><div id="view"><main class="wrap" id="main"></main><aside id="panel" aria-label="Details"></aside></div></div></div>
+<div id="pal" hidden><div class="palbox" role="dialog" aria-label="Search"><input id="palq" type="search" placeholder="Search services, topics, data stores, endpoints…" autocomplete="off"><div id="palout"></div><div class="palft"><kbd>↑↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close</div></div></div>
 <script type="application/json" id="data">${json}</script>
 <script>${readFileSync(join(ASSETS, 'diagram.js'), 'utf8')}</script>
 <script>${readFileSync(join(ASSETS, 'app.js'), 'utf8')}</script>

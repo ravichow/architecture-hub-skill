@@ -1,6 +1,5 @@
 ---
 name: architecture-hub
-license: MIT
 description: Generate or refresh a single-page, searchable architecture hub (lane overview, clickable components with detail views for flows, Pub/Sub topics, data stores and endpoints) for all repos of a GitHub org that match a name or topic, always from the latest main branch. Use when the user asks to generate, regenerate or update the architecture, architecture diagram, service catalog or "knowledge hub" for a team or product, or asks what is stale.
 ---
 
@@ -16,9 +15,7 @@ catalog-info, README); you only write the short descriptions.
 - Archived repos are never included.
 
 ## One-time setup (per team)
-If the user has no config yet, ask for the GitHub org and a repo-name term (or GitHub topic), then run
-`node <skill-dir>/scripts/init.mjs --org <org> --match <term> --dir <folder>`; `<skill-dir>` is the folder holding this file.
-See `examples/example.config.json` for every optional key. Or copy `config.template.json` to the folder where the generated data and site should live, and edit it:
+Copy `config.template.json` to the folder where the generated data and site should live, and edit it:
 
 | Key | Meaning |
 |---|---|
@@ -30,8 +27,7 @@ See `examples/example.config.json` for every optional key. Or copy `config.templ
 | `ghUser` | Optional `gh` account to use (or set `ARCH_GH_USER`) |
 | `lanes` | Optional list of `{name, desc, flow, match:[repo-name substrings]}`, in flow order (left to right); first match wins; `flow:false` keeps a lane off the end-to-end board. Defaults to name/role heuristics |
 | `curl.baseUrl` / `curl.authHeader` | Optional. Used in the sample curl commands (defaults `$BASE_URL` and `Authorization: Bearer $TOKEN`; set `authHeader` to `""` for none) |
-| `product` / `roleNote` | Optional product name used in badges (defaults to `title`) and a note shown above access roles |
-| `labels` | Optional friendly names, e.g. `{"web-admin-app": "Admin Console"}` |
+| `labels` | Optional friendly names, e.g. `{"retail-pim-admin": "Bättra"}` |
 | `externals` | Optional outside systems: `{name, sourceTopics, sinkTopics, sourceLane, sinkLane, descSource, descSink, topicProto{repo,nameRegex}, topicConsole{project,suffix}}`. Topic names matching `sourceTopics`/`sinkTopics` are tagged inbound/outbound and get proto and console links |
 | `gcp.projects` | Optional `[{label, id, suffix}]`: Google Cloud console links per topic (real topic id = topic name + suffix, e.g. `-production`) |
 | `outputDir` / `dataDir` | Where `index.html` and the facts/state go (relative to the config file) |
@@ -64,8 +60,10 @@ Let `SKILL_DIR` be this skill's folder and `CONFIG` the user's config file.
   Long lists are collapsed. Services that mention Elasticsearch get an inferred "Elasticsearch index" store;
   a repo with Elastic Cloud tfvars (`cluster_name`, `region`) lists each environment with a derived URL
   `https://<cluster_name>.es.<region>.gcp.cloud.es.io` (the live endpoint is a Terraform output; verify it).
-- One page, `index.html` (blueprint view: stage columns with slim cards, a right-hand detail panel with Overview / Flow /
-  Data / API tabs, and bottom tabs for the service directory, Pub/Sub topics, data stores and refresh help).
+- One page, `index.html` (workbench layout: left navigator for services, topics and data stores; a Map landing view with
+  hover-traced connections; browser-style tabs; a service page with Overview / Flow / Data / API tabs and a right rail of
+  connections; bottom tabs on the map for the directory, topics, stores and refresh help; Cmd/Ctrl+K or `/` opens a
+  search palette over services, topics, stores and endpoints; deep links like `#/svc/<repo>/api`).
 - API tab: each endpoint has a collapsible "How it works" (business logic, data read/written, topics published, services called)
   from `endpointFlows`, plus a sample curl. Write flows only for real business endpoints (skip health/swagger), key = `METHOD /path`
   exactly as in the facts file, and only from code you actually read; never guess.

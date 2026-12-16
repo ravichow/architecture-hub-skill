@@ -209,7 +209,7 @@ function pane(s, tab) {
 let cur = null;
 const SOLO = /[?&]solo=1/.test(location.search);
 if (SOLO) document.body.classList.add('solo');
-const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<button class="wb" data-resize title="Make larger / smaller" aria-label="Resize">⤢</button><a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Close (Esc)" aria-label="Close">×</button>`}</div>`;
+const winBtns = (id, kind = 'svc') => `<div class="wbtns">${SOLO ? '' : `<a class="wb" href="${esc(location.pathname)}?solo=1#/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in new tab">↗</a><button class="wb" data-close title="Back to the map" aria-label="Close">×</button>`}</div>`;
 const lockScroll = (on) => document.documentElement.classList.toggle('lock', on && !SOLO);
 function openService(name, tab = 'overview') {
   const s = svcByName[name];
@@ -224,20 +224,20 @@ function openService(name, tab = 'overview') {
   ].join(' ');
   const box = (t, items) => `<div class="mbox"><h5>${t}</h5>${items.length ? chips(items, svcLink) : '<span class="empty">—</span>'}</div>`;
   const stat = (n, label, tab) => `<button class="hstat${n ? '' : ' zero'}" data-ptab="${tab}"><b>${n}</b><span>${label}</span></button>`;
-  const prev = cur0?.name === name ? $('#panel .pscroll')?.scrollTop || 0 : 0;
+  const prev = cur0?.name === name ? $('#view').scrollTop : 0;
   $('#panel').innerHTML = `<div class="pscroll"><div class="ph hero"><div class="hrow"><span class="lane-chip">${esc(s.lane)}</span>${badges}</div>
     <h3>${esc(nm(s))}</h3>${nm(s) !== s.repo ? `<div class="repo-name">${esc(s.repo)}</div>` : ''}
     <p class="lead">${esc(s.purpose || 'No description available.')}</p>
     <div class="hstats">${stat(s.endpoints.length + s.grpc.length, 'API endpoints', 'api')}${stat(nt, 'Pub/Sub topics', 'flow')}${stat(s.stores.length + s.elastic.length, 'Data stores', 'data')}${stat(s.upstream.length, 'Receives from', 'flow')}${stat(s.downstream.length, 'Sends to', 'flow')}</div>
     <div class="hact"><button class="btn vh-diag" data-diagram="${esc(s.repo)}">◈ Full-screen diagram</button>${s.external ? '' : ghLink(s)}${(s.stack || []).slice(0, 4).map((x) => `<span class="tech">${esc(x)}</span>`).join('')}</div></div>
     <div class="pbar"><span class="pname">${esc(nm(s))}</span><div class="ptabs">${tabs.map(([k, l, c]) => `<button data-ptab="${k}" class="${k === tab ? 'on' : ''}${c === 0 ? ' zero' : ''}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div>${winBtns(s.repo)}</div>
-    <div class="pb">${pane(s, tab)}</div></div>`;
-  const sc = $('#panel .pscroll'), hh = $('#panel .hero').offsetHeight;
-  sc.scrollTop = prev ? Math.min(prev, hh) : 0;
-  $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
+    <div class="svcgrid"><div class="pb">${pane(s, tab)}</div>${rail(s)}</div></div>`;
+  const hh = $('#panel .hero').offsetHeight;
+  $('#view').scrollTop = prev ? Math.min(prev, hh) : 0;
+  showPanel(); track('svc', name, nm(s));
+  if (!SOLO) history.replaceState(null, '', `#/svc/${enc(name)}${tab === 'overview' ? '' : `/${tab}`}`);
   bindTools($('#panel'));
   mark(name);
-  $(`.vc[data-repo="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function openTopic(name) {
   const t = topicByName[name];
@@ -245,10 +245,24 @@ function openTopic(name) {
   cur = { topic: name };
   $('#panel').innerHTML = `<div class="pscroll"><div class="pbar"><span class="pname">Pub/Sub topic</span>${winBtns(t.name, 'topic')}</div><div class="ph"><h3 class="tname">${esc(t.name)}</h3><p>${scopeBadge(t.scope)}</p><p>Google Cloud console: ${consoleLinks(t)}</p></div>
     <div class="pb">${section('Publishers / owners', t.pubs.length, chips(t.pubs, svcLink), true)}${section('Consumers', t.subs.length, chips(t.subs, svcLink), true)}</div></div>`;
-  $('#panel').classList.add('open'); $('#scrim').classList.add('open'); lockScroll(true);
+  showPanel(); track('topic', name, name); $('#view').scrollTop = 0;
   mark(null);
 }
-function closePanel() { if (SOLO) return; $('#panel').classList.remove('open'); $('#scrim').classList.remove('open'); lockScroll(false); cur = null; mark(null); }
+const showPanel = () => { $('#panel').classList.add('open'); document.body.classList.add('in-view'); };
+function closePanel() { if (SOLO) return; $('#panel').classList.remove('open'); document.body.classList.remove('in-view'); cur = null; mark(null); syncChrome(); }
+function openStore(key) {
+  const st = D.stores.find((x) => `${x.type}:${x.name}` === key);
+  if (!st) return;
+  cur = { store: key };
+  $('#panel').innerHTML = `<div class="pscroll"><div class="pbar"><span class="pname">Data store</span>${winBtns(key, 'store')}</div><div class="ph"><h3 class="tname">${esc(st.name)}</h3><p><span class="tech">${esc(st.type)}</span>${st.note ? ` <code>${esc(st.note)}</code>` : ''}</p></div>
+    <div class="pb">${section('Used by', st.owners.length, chips(st.owners, svcLink), true)}</div></div>`;
+  showPanel(); track('store', key, st.name); $('#view').scrollTop = 0;
+  mark(null);
+}
+const rail = (s) => {
+  const side = (title, arr) => `<h4>${title} · ${arr.length}</h4>${arr.length ? arr.slice(0, 12).map((r) => `<a class="rl" href="#/svc/${enc(r)}"><span>${esc(r)}</span></a>`).join('') + (arr.length > 12 ? `<span class="rl muted">+${arr.length - 12} more (Flow tab)</span>` : '') : '<span class="rl muted">none</span>'}`;
+  return `<aside class="rail">${side('Receives from', s.upstream)}${side('Sends to', s.downstream)}<h4>Data stores · ${s.stores.length}</h4>${s.stores.slice(0, 8).map((x) => `<a class="rl" href="#/store/${enc(`${x.type}:${x.name}`)}"><span>${esc(x.name)}</span><small>${esc(x.type)}</small></a>`).join('') || '<span class="rl muted">none</span>'}<h4>Jump to</h4>${['overview', 'flow', 'data', 'api'].map((k) => `<button class="rl lnk" data-ptab="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}${s.external ? '' : `<h4>Repo</h4><a class="rl" href="${esc(s.url)}" target="_blank" rel="noopener"><span>GitHub ↗</span></a>`}</aside>`;
+};
 
 // highlight related services on the blueprint
 function mark(sel) {
@@ -261,6 +275,7 @@ function mark(sel) {
 }
 const hover = (repo) => {
   if (cur?.name) return;
+  drawEdges(repo);
   const s = repo && svcByName[repo];
   const rel = s ? new Set([repo, ...s.upstream, ...s.downstream]) : null;
   $$('.vc').forEach((c) => {
@@ -358,23 +373,32 @@ document.addEventListener('click', (e) => {
   const cp = e.target.closest('.copy');
   if (cp) { navigator.clipboard?.writeText(cp.dataset.copy); cp.textContent = 'Copied'; setTimeout(() => (cp.textContent = 'Copy'), 1200); return; }
   if (e.target.closest('[data-close]')) { history.replaceState(null, '', location.pathname); closePanel(); return; }
+  if (e.target.closest('.pal-x')) { palClose(); return; }
   const v = e.target.closest('.vc');
   if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
   const dn = e.target.closest('.inl-dg g.n[data-repo]');
   if (dn) { location.hash = `#/svc/${enc(dn.dataset.repo)}`; return; }
-  if (e.target.closest('[data-resize]')) { $('#panel').classList.toggle('big'); return; }
+  const nv = e.target.closest('[data-nav]');
+  if (nv) { navMode = nv.dataset.nav; navQ = ''; buildNav(); return; }
+  const xt = e.target.closest('[data-xtab]');
+  if (xt) {
+    const t = openTabs.splice(Number(xt.dataset.xtab), 1)[0], h = here();
+    if (h && h[0] === t.kind && h[1] === t.id) { const n = openTabs[Math.min(Number(xt.dataset.xtab), openTabs.length - 1)]; location.hash = n ? KEY[n.kind](n.id) : '#/'; if (!n) history.replaceState(null, '', location.pathname); }
+    syncChrome(); return;
+  }
   const pt = e.target.closest('[data-ptab]');
   if (pt && cur?.name) openService(cur.name, pt.dataset.ptab);
 });
 document.addEventListener('mouseover', (e) => { const c = e.target.closest('.vc'); if (c) hover(c.dataset.repo); });
 document.addEventListener('mouseout', (e) => { if (e.target.closest('.vc')) hover(null); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) { history.replaceState(null, '', location.pathname); closePanel(); } });
 function route() {
   const [, view, ...rest] = decodeURIComponent(location.hash.slice(1) || '/').split('/');
   const arg = rest.join('/');
-  if (view === 'svc' && svcByName[arg]) openService(arg);
+  if (view === 'svc' && svcByName[rest[0]]) openService(rest[0], ['overview', 'flow', 'data', 'api'].includes(rest[1]) ? rest[1] : 'overview');
   else if (view === 'topic' && topicByName[arg]) openTopic(arg);
+  else if (view === 'store' && D.stores.some((x) => `${x.type}:${x.name}` === arg)) openStore(arg);
   else closePanel();
+  syncChrome();
 }
 addEventListener('hashchange', route);
 $('#home').addEventListener('click', (e) => {
@@ -384,7 +408,7 @@ $('#home').addEventListener('click', (e) => {
   $('#q').value = '';
   $('#pills .pill').click();
   $('#tabs button').click();
-  scrollTo(0, 0);
+  $('#view').scrollTop = 0;
 });
 $('#theme').onclick = () => {
   const r = document.documentElement;
@@ -398,5 +422,99 @@ $('#dl-mmd').onclick = () => {
   a.click();
 };
 try { const th = localStorage.getItem('hub-theme'); if (th) document.documentElement.dataset.theme = th; else if (matchMedia('(prefers-color-scheme:dark)').matches) document.documentElement.dataset.theme = 'dark'; } catch {}
+
+// ---------- workbench chrome ----------
+const KEY = { svc: (n) => `#/svc/${enc(n)}`, topic: (n) => `#/topic/${enc(n)}`, store: (n) => `#/store/${enc(n)}` };
+const openTabs = [];
+let recent = [];
+try { recent = JSON.parse(localStorage.getItem('hub-recent') || '[]'); } catch {}
+function track(kind, id, label) {
+  if (!openTabs.some((t) => t.kind === kind && t.id === id)) { openTabs.push({ kind, id, label }); if (openTabs.length > 8) openTabs.shift(); }
+  recent = [{ kind, id, label }, ...recent.filter((r) => !(r.kind === kind && r.id === id))].slice(0, 5);
+  try { localStorage.setItem('hub-recent', JSON.stringify(recent)); } catch {}
+}
+const here = () => (cur?.name ? ['svc', cur.name] : cur?.topic ? ['topic', cur.topic] : cur?.store ? ['store', cur.store] : null);
+let navMode = 'svc', navQ = '';
+function buildNav() {
+  const h = here(), on = (k, id) => (h && h[0] === k && h[1] === id ? ' on' : '');
+  const q = navQ.toLowerCase();
+  const li = (k, id, label, meta = '') => `<a class="ni${on(k, id)}" href="${KEY[k](id)}" title="${esc(label)}"><span>${esc(label)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}</a>`;
+  let body = '';
+  if (navMode === 'svc') {
+    const lanes = [...flowLanes, ...otherLanes];
+    body = lanes.map((l) => {
+      const items = D.services.filter((s) => s.lane === l.name && (!q || s.search.includes(q)));
+      return items.length ? `<h6>${esc(l.name)} · ${items.length}</h6>${items.map((s) => li('svc', s.repo, nm(s).replace(/ \(.*\)$/, ''), s.endpoints.length ? String(s.endpoints.length) : '')).join('')}` : '';
+    }).join('');
+  } else if (navMode === 'topic') body = D.topics.filter((t) => !q || t.name.toLowerCase().includes(q)).map((t) => li('topic', t.name, t.name, `${t.pubs.length}→${t.subs.length}`)).join('');
+  else body = D.stores.filter((x) => !q || x.name.toLowerCase().includes(q)).map((x) => li('store', `${x.type}:${x.name}`, x.name, x.type)).join('');
+  const rec = !q && recent.length ? `<h6>Recent</h6>${recent.map((r) => li(r.kind, r.id, r.label)).join('')}` : '';
+  $('#nav').innerHTML = `<div class="nchips">${[['svc', 'Services', REAL.length], ['topic', 'Topics', D.topics.length], ['store', 'Stores', D.stores.length]].map(([k, l, c]) => `<button data-nav="${k}" class="${navMode === k ? 'on' : ''}">${l}<span>${c}</span></button>`).join('')}</div>
+    <input id="nq" type="search" placeholder="Filter this list…" value="${esc(navQ)}" aria-label="Filter navigation"><div class="nlist">${rec}${body || '<p class="empty">No match.</p>'}</div>`;
+  const inp = $('#nq'); if (document.activeElement?.id === 'nq') { inp.focus(); inp.setSelectionRange(navQ.length, navQ.length); }
+}
+function buildTabs() {
+  const h = here();
+  $('#tabsbar').innerHTML = `<a class="tb home${h ? '' : ' on'}" href="#/">◈ Map</a>${openTabs.map((t, i) => `<span class="tb${h && h[0] === t.kind && h[1] === t.id ? ' on' : ''}"><a href="${KEY[t.kind](t.id)}" title="${esc(t.label)}">${esc(t.label.replace(/ \(.*\)$/, ''))}</a><button data-xtab="${i}" aria-label="Close tab">×</button></span>`).join('')}`;
+}
+function syncChrome() { const h = here(); if (h && h[0] !== 'svc' && navMode === 'svc') navMode = h[0]; if (h && h[0] === 'svc') navMode = 'svc'; buildNav(); buildTabs(); }
+document.addEventListener('input', (e) => { if (e.target.id === 'nq') { navQ = e.target.value; buildNav(); } });
+
+// ---------- command palette ----------
+const PAL = [
+  ...REAL.map((s) => ({ g: 'Services', t: nm(s), sub: s.lane, k: s.search, href: KEY.svc(s.repo) })),
+  ...D.topics.map((t) => ({ g: 'Topics', t: t.name, sub: `${t.pubs.length} pub · ${t.subs.length} sub`, k: t.name.toLowerCase(), href: KEY.topic(t.name) })),
+  ...D.stores.map((x) => ({ g: 'Data stores', t: x.name, sub: x.type, k: `${x.name} ${x.type}`.toLowerCase(), href: KEY.store(`${x.type}:${x.name}`) })),
+  ...REAL.flatMap((s) => s.endpoints.map((e) => ({ g: 'Endpoints', t: `${e.m} ${e.p}`, sub: s.repo, k: `${e.m} ${e.p} ${s.repo}`.toLowerCase(), href: `${KEY.svc(s.repo)}/api` }))),
+];
+let palSel = 0, palHits = [];
+function palRender() {
+  const q = $('#palq').value.trim().toLowerCase();
+  const terms = q.split(/\s+/).filter(Boolean);
+  const score = (x) => (terms.every((w) => x.k.includes(w)) ? (x.t.toLowerCase().startsWith(q) ? 0 : x.t.toLowerCase().includes(q) ? 1 : 2) : 9);
+  palHits = (terms.length ? PAL.map((x) => [score(x), x]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0]).map(([, x]) => x) : PAL.filter((x) => x.g === 'Services')).reduce((o, x) => { o.n[x.g] = (o.n[x.g] || 0) + 1; if (o.n[x.g] <= 6) o.r.push(x); return o; }, { n: {}, r: [] }).r;
+  const order = ['Services', 'Topics', 'Data stores', 'Endpoints']; palHits.sort((x, y) => order.indexOf(x.g) - order.indexOf(y.g));
+  palSel = Math.min(palSel, Math.max(0, palHits.length - 1));
+  let last = '';
+  $('#palout').innerHTML = palHits.map((x, i) => `${x.g !== last ? `<h6>${last = x.g}</h6>` : ''}<a class="it${i === palSel ? ' on' : ''}" href="${x.href}" data-i="${i}"><span class="ty">${esc(x.g.replace(/s$/, ''))}</span><span class="tt">${esc(x.t)}</span><small>${esc(x.sub)}</small></a>`).join('') || '<p class="empty">Nothing matches.</p>';
+  $('#palout .on')?.scrollIntoView({ block: 'nearest' });
+}
+const palOpen = () => { $('#pal').hidden = false; $('#palq').value = ''; palSel = 0; palRender(); $('#palq').focus(); };
+const palClose = () => { $('#pal').hidden = true; };
+$('#cmdk').addEventListener('click', palOpen);
+$('#pal').addEventListener('click', (e) => { if (e.target.id === 'pal' || e.target.closest('.it')) palClose(); });
+$('#palq').addEventListener('input', () => { palSel = 0; palRender(); });
+document.addEventListener('keydown', (e) => {
+  const open = !$('#pal').hidden;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); open ? palClose() : palOpen(); return; }
+  if (e.key === '/' && !open && !/input|select|textarea/i.test(e.target.tagName)) { e.preventDefault(); palOpen(); return; }
+  if (!open) return;
+  if (e.key === 'Escape') palClose();
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palHits.length) % Math.max(1, palHits.length); palRender(); }
+  else if (e.key === 'Enter' && palHits[palSel]) { location.hash = palHits[palSel].href; palClose(); }
+});
+
+// ---------- map: trace connections of the hovered service ----------
+function drawEdges(repo) {
+  const host = $('.frame-in'); if (!host) return;
+  let svg = $('#edges', host);
+  if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'edges'; host.prepend(svg); }
+  svg.innerHTML = '';
+  const s = repo && svcByName[repo]; if (!s) return;
+  const hb = host.getBoundingClientRect(), box = (r) => { const c = $(`.vc[data-repo="${CSS.escape(r)}"]`); return c && c.offsetParent ? c.getBoundingClientRect() : null; };
+  const me = box(repo); if (!me) return;
+  const add = (from, to, cls) => {
+    const a = box(from), b = box(to); if (!a || !b) return;
+    const right = a.left + a.width / 2 < b.left + b.width / 2;
+    const x1 = (right ? a.right : a.left) - hb.left, y1 = a.top + a.height / 2 - hb.top, x2 = (right ? b.left : b.right) - hb.left, y2 = b.top + b.height / 2 - hb.top;
+    const dx = Math.max(40, Math.abs(x2 - x1) / 2) * (right ? 1 : -1);
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`); p.setAttribute('class', cls); svg.appendChild(p);
+  };
+  s.upstream.forEach((u) => add(u, repo, 'up'));
+  s.downstream.forEach((d) => add(repo, d, 'down'));
+}
+
+buildNav(); buildTabs();
 route();
 })();
