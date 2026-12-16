@@ -57,35 +57,42 @@
     const offL = (sideH - rows(L) * (NH + GAP)) / 2, offR = (sideH - rows(R) * (NH + GAP)) / 2;
 
     const out = [];
-    const edge = (x1, y1, x2, y2, cls, label) => {
+    const edge = (x1, y1, x2, y2, cls, label, tip) => {
       const mx = (x1 + x2) / 2;
       out.push(`<path class="e ${cls}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" marker-end="url(#ar-${cls})"/>`);
       if (label) {
         const t = cut(label, 26), w = t.length * 6.3 + 10;
-        out.push(`<g class="el"><rect x="${mx - w / 2}" y="${(y1 + y2) / 2 - 9}" width="${w}" height="18" rx="4"/><text x="${mx}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" class="${cls}">${esc(t)}</text><title>${esc(label)}</title></g>`);
+        out.push(`<g class="el"><rect x="${mx - w / 2}" y="${(y1 + y2) / 2 - 9}" width="${w}" height="18" rx="4"/><text x="${mx}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" class="${cls}">${esc(t)}</text><title>${esc(tip || label)}</title></g>`);
       }
     };
     const byN = Object.fromEntries(D.services.map((x) => [x.repo, x]));
     const node = (x, y, name, sub) => { const o = byN[name]; const ext = o?.external; const shown = o?.label || name; out.push(`<g class="n ${ext ? 'ext' : ''}" data-repo="${esc(name)}" tabindex="0" role="button"><rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="8"/><text x="${x + NW / 2}" y="${y + 19}" text-anchor="middle" class="t">${esc(cut(shown, 28))}</text><text x="${x + NW / 2}" y="${y + 35}" text-anchor="middle" class="s">${esc(cut(ext ? 'External system' : o?.label ? name : sub || '', 32))}</text><title>${esc(name)}</title></g>`); };
-    const labelFor = (e) => {
+    const labelFor = (e, rel) => {
       const parts = [];
-      const http = [...e.http].filter((v) => v && !/^(url|id_token_audience)$/i.test(v));
-      if (e.http.size) parts.push(http.length ? http[0] + (http.length > 1 ? ` +${http.length - 1}` : '') : 'HTTP');
+      if (e.http.size) {
+        const eps = rel?.http?.endpoints || [];
+        parts.push(eps.length ? `${eps[0].m} ${eps[0].p}${eps.length > 1 ? ` +${eps.length - 1}` : ''}` : 'HTTP call');
+      }
       if (e.topics.size) parts.push(e.topics.size === 1 ? [...e.topics][0] : `${e.topics.size} topics`);
       return parts.join(' · ');
     };
+    const tipFor = (e, rel, label) => {
+      const via = [...e.http].filter((v) => v && !/^(url|id_token_audience)$/i.test(v));
+      return [rel?.why, via.length ? `Configured via ${via.join(', ')}` : ''].filter(Boolean).join(' — ');
+    };
+    const relL = (r) => (s.relsIn || []).find((x) => x.self === r), relR = (r) => (s.relsOut || []).find((x) => x.repo === r);
     const kind = (e) => (e.http.size ? 'http' : 'topic');
 
     L.shown.forEach(([r, e], i) => {
       const y = top + offL + i * (NH + GAP);
       node(LX, y, r, e.http.size && e.topics.size ? 'calls + events' : e.http.size ? 'calls this service' : 'publishes events');
-      edge(LX + NW, y + NH / 2, CX, cy + (i - (L.shown.length - 1) / 2) * 8, kind(e), labelFor(e));
+      edge(LX + NW, y + NH / 2, CX, cy + (i - (L.shown.length - 1) / 2) * 8, kind(e), labelFor(e, relL(r)), tipFor(e, relL(r), labelFor(e, relL(r))));
     });
     if (L.more) out.push(`<text x="${LX + NW / 2}" y="${top + offL + L.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${L.more} more upstream</text>`);
     R.shown.forEach(([r, e], i) => {
       const y = top + offR + i * (NH + GAP);
       node(RX, y, r, e.http.size && e.topics.size ? 'called + events' : e.http.size ? 'called by this service' : 'consumes events');
-      edge(CX + NW, cy + (i - (R.shown.length - 1) / 2) * 8, RX, y + NH / 2, kind(e), labelFor(e));
+      edge(CX + NW, cy + (i - (R.shown.length - 1) / 2) * 8, RX, y + NH / 2, kind(e), labelFor(e, relR(r)), tipFor(e, relR(r), labelFor(e, relR(r))));
     });
     if (R.more) out.push(`<text x="${RX + NW / 2}" y="${top + offR + R.shown.length * (NH + GAP) + 24}" text-anchor="middle" class="more">+${R.more} more downstream</text>`);
 
@@ -127,7 +134,7 @@
     close();
     const el = document.createElement('div');
     el.className = 'hd-overlay';
-    el.innerHTML = `<div class="hd-modal" role="dialog" aria-modal="true"><div class="hd-head"><h3></h3><span class="hd-legend"><i class="http"></i>HTTP call (label = env var)<i class="topic"></i>Pub/Sub topic</span><span class="hd-types"></span><span class="hd-zoom"><button class="btn" data-a="zo" aria-label="Zoom out">−</button><button class="btn" data-a="fit">Fit</button><button class="btn" data-a="zi" aria-label="Zoom in">+</button></span><button class="btn" data-a="dl">Download SVG</button><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="hd-body"></div><p class="hd-foot">Click any service box to re-centre on it. Links come from URLs/env vars in config, catalog dependencies and Pub/Sub topics; names alone are not drawn.</p></div>`;
+    el.innerHTML = `<div class="hd-modal" role="dialog" aria-modal="true"><div class="hd-head"><h3></h3><span class="hd-legend"><i class="http"></i>HTTP call (hover for why)<i class="topic"></i>Pub/Sub topic</span><span class="hd-types"></span><span class="hd-zoom"><button class="btn" data-a="zo" aria-label="Zoom out">−</button><button class="btn" data-a="fit">Fit</button><button class="btn" data-a="zi" aria-label="Zoom in">+</button></span><button class="btn" data-a="dl">Download SVG</button><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="hd-body"></div><p class="hd-foot">Click any service box to re-centre on it. Links come from URLs/env vars in config, catalog dependencies and Pub/Sub topics; names alone are not drawn.</p></div>`;
     let zoom = 1;
     const applyZoom = () => { const s = el.querySelector('.hd-svg'); if (s) s.style.width = `${Math.round(zoom * 100)}%`; };
     const draw = (r) => {
