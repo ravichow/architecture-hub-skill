@@ -97,11 +97,13 @@ const badgesFor = (s) => {
     .filter(Boolean).map((b) => `<span class="mini">${b}</span>`).join('');
 };
 const card = (s) => `<button class="vc${s.external ? " ext" : ""}" data-repo="${esc(s.repo)}" data-lane="${esc(s.lane)}"><span class="vn">${esc(nm(s))}${s.descState === 'outdated' ? '<i class="dot" title="Description stale"></i>' : ''}</span><span class="vp">${esc(short(s.purpose) || 'No description yet')}</span><span class="vb">${badgesFor(s)}</span></button>`;
+const MAPLIM = 6;
 function blueprint() {
   const cols = flowLanes.map((l) => {
     const items = D.services.filter((s) => s.lane === l.name);
     const n = items.length > 6 ? Math.min(3, Math.ceil(items.length / 6)) : 1;
-    return `<div class="col c${laneIdx[l.name]}${n > 1 ? ' wide' : ''}" data-lane="${esc(l.name)}"${n > 1 ? ` style="--n:${n}"` : ''}><h4>${esc(l.name)}</h4>${l.desc ? `<p>${esc(l.desc)}</p>` : ''}<div class="stack">${items.map(card).join('')}</div></div>`;
+    const lim = n > 1 ? MAPLIM : 4;
+    return `<div class="col c${laneIdx[l.name]}${n > 1 ? ' wide' : ''}" data-lane="${esc(l.name)}"${n > 1 ? ` style="--n:${n}"` : ''}><h4>${esc(l.name)}</h4>${l.desc ? `<p>${esc(l.desc)}</p>` : ''}<div class="stack">${items.map((s, k) => (k < lim ? card(s) : card(s).replace('class="vc', 'hidden class="vc xtra'))).join('')}${items.length > lim ? `<button class="pmore" data-more="${items.length - lim}">+ ${items.length - lim} more</button>` : ''}</div></div>`;
   });
   const extra = otherLanes.map((l) => `<div class="extra c${laneIdx[l.name]}" data-lane="${esc(l.name)}"><h4>${esc(l.name)}${l.desc ? ` <span>${esc(l.desc)}</span>` : ''}</h4><div class="row">${D.services.filter((s) => s.lane === l.name).map(card).join('')}</div></div>`).join('');
   return `<section class="frame"><div class="banner"><b>${esc(D.title)}</b><span>End-to-end flow, left to right</span></div>
@@ -372,7 +374,9 @@ const applyFilter = () => {
 const setHV = (v) => { localStorage.setItem('hub-home', v); $('#hv-map').hidden = v !== 'map'; $('#hv-pipe').hidden = v !== 'pipe'; $$('#vtoggle button').forEach((b) => b.classList.toggle('on', b.dataset.hv === v)); };
 setHV(localStorage.getItem('hub-home') === 'map' ? 'map' : 'pipe');
 $('#vtoggle').addEventListener('click', (e) => { const b = e.target.closest('[data-hv]'); if (b) setHV(b.dataset.hv); });
-$('#hv-pipe').addEventListener('click', (e) => { const m = e.target.closest('.pmore'); if (!m) return; const open = m.dataset.open !== '1'; m.dataset.open = open ? '1' : ''; $$('.xtra', m.parentNode).forEach((x) => { x.hidden = !open; }); m.textContent = open ? 'Show less' : `+ ${m.dataset.more} more`; });
+$('#hv-pipe').addEventListener('click', toggleMore);
+$('#hv-map').addEventListener('click', toggleMore);
+function toggleMore(e) { const m = e.target.closest('.pmore'); if (!m) return; const open = m.dataset.open !== '1'; m.dataset.open = open ? '1' : ''; $$('.xtra', m.parentNode).forEach((x) => { x.hidden = !open; }); m.textContent = open ? 'Show less' : `+ ${m.dataset.more} more`; }
 $('#q').addEventListener('input', applyFilter);
 $('#q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;

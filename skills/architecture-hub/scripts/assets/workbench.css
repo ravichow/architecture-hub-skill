@@ -100,3 +100,5 @@ body.solo #panel .svcgrid .pb{padding-left:0;padding-right:0}
 .pli small,.pli .go{margin-left:auto;color:var(--muted)}.pli .go{color:var(--accent)}
 .pli .dot{width:8px;height:8px;border-radius:50%;background:#d97706;display:inline-block;flex:none}.pli .dot.ok{background:#16a34a}
 @media(max-width:1000px){.pipe{flex-direction:column;gap:8px}.parr{display:none}.ptwo{grid-template-columns:1fr}}
+.vc[hidden]{display:none}
+#hv-map .vc{padding:7px 10px;gap:2px;margin-bottom:6px}#hv-map .vc .vp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:.78rem}#hv-map .vb{flex-wrap:wrap}#hv-map .col>p{font-size:.8rem;margin:0 0 8px}
