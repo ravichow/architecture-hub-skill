@@ -109,6 +109,29 @@ function blueprint() {
     <div class="legend"><span class="lg up"></span>feeds the selected service <span class="lg down"></span>fed by the selected service · hover or click a service</div></section>`;
 }
 
+
+// ---------- pipeline board (alternative home view) ----------
+function pipeline() {
+  const weight = (s) => s.endpoints.length + s.topicsOut.length + s.topicsIn.length + s.stores.length;
+  const row = (s, hidden) => `<button class="vc prow${s.external ? ' ext' : ''}${hidden ? ' xtra' : ''}" data-repo="${esc(s.repo)}" data-lane="${esc(s.lane)}"${hidden ? ' hidden' : ''}><span class="vn">${esc(nm(s))}${s.descState === 'outdated' ? '<i class="dot" title="Description stale"></i>' : ''}</span><span class="pn">${s.endpoints.length ? `${s.endpoints.length} API` : s.stores.length ? `${s.stores.length} DB` : s.external ? 'ext' : '—'}</span></button>`;
+  const LIM = 5;
+  const col = (l, i) => {
+    const items = D.services.filter((s) => s.lane === l.name).sort((a, b) => weight(b) - weight(a));
+    const more = items.length - LIM;
+    return `<div class="pstage c${laneIdx[l.name]}" data-lane="${esc(l.name)}"><div class="ph"><b>${i + 1} · ${esc(l.name)}</b><small>${items.length} service${items.length === 1 ? '' : 's'}</small></div><div class="pb2">${items.map((s, k) => row(s, k >= LIM)).join('')}${more > 0 ? `<button class="pmore" data-more="${more}">+ ${more} more</button>` : ''}</div></div>`;
+  };
+  const flow = flowLanes.map(col).join('<div class="parr">➜</div>');
+  const extra = otherLanes.map((l, i) => `<div class="extra c${laneIdx[l.name]}" data-lane="${esc(l.name)}"><h4>${esc(l.name)}${l.desc ? ` <span>${esc(l.desc)}</span>` : ''}</h4><div class="row">${D.services.filter((s) => s.lane === l.name).map(card).join('')}</div></div>`).join('');
+  const recent = REAL.filter((s) => s.commitDate).sort((a, b) => String(b.commitDate).localeCompare(String(a.commitDate))).slice(0, 6);
+  const stale = REAL.filter((s) => s.descState === 'outdated');
+  const noEp = REAL.filter((s) => !s.endpoints.length && !s.external).length;
+  const quiet = D.topics.filter((t) => !(t.consumers || []).length && !(t.publishers || []).length).length;
+  const top = [...REAL].sort((a, b) => weight(b) - weight(a))[0];
+  const li = (dot, html, go) => `<div class="pli">${dot ? '<i class="dot"></i>' : '<i class="dot ok"></i>'}${html}${go ? `<a class="go" href="${go}">Open</a>` : ''}</div>`;
+  return `<section class="pipeview"><div class="pipe">${flow}</div>${extra}<div class="ptwo"><div class="pcard"><h5>Recently changed</h5>${recent.map((s) => `<a class="pli" href="#/svc/${enc(s.repo)}"><b>${esc(nm(s))}</b><small>${esc(s.commitDate)}</small></a>`).join('') || '<p class="empty">No commit dates.</p>'}</div>
+    <div class="pcard"><h5>Worth a look</h5>${stale.length ? li(1, `${stale.length} description${stale.length > 1 ? 's' : ''} out of date: ${stale.map((s) => esc(nm(s))).join(', ')}`) : li(0, 'All descriptions are up to date')}${noEp ? li(1, `${noEp} services expose no endpoints`) : ''}${top ? li(0, `Most connected: <b>${esc(nm(top))}</b> (${weight(top)})`, `#/svc/${enc(top.repo)}`) : ''}</div></div></section>`;
+}
+
 // ---------- bottom tabs ----------
 function directory() {
   return `<div class="tools" data-table="#dir"><input data-f="q" type="search" placeholder="Filter services…">
@@ -188,7 +211,7 @@ function pane(s, tab) {
   if (tab === 'flow') {
     const n = s.topicsOut.length + s.topicsIn.length;
     const filter = n > 12 ? '<div class="tools"><input data-chipfilter="#tp" type="search" placeholder="Filter this service\'s topics…"></div>' : '';
-    return `${section('Architecture diagram', null, `<p class="muted">Click a service to open it. Scroll sideways or down for more. <span class="hd-legend"><i class="http"></i>HTTP call<i class="topic"></i>Pub/Sub topic</span></p><div class="inl-dg">${window.HubDiagram.build(D, s.repo)}</div>`, true)}${section('Receives from', s.upstream.length, chips(s.upstream, svcLink), false)}${section('Sends to', s.downstream.length, chips(s.downstream, svcLink), false)}
+    return `${section('Architecture diagram', null, `<p class="muted">Click a service to open it. Scroll sideways or down for more. <span class="hd-legend"><i class="http"></i>HTTP call<i class="topic"></i>Pub/Sub topic</span> <button class="btn vh-diag enl" data-diagram="${esc(s.repo)}" title="Open the diagram large with zoom">⤢ Enlarge diagram</button></p><div class="inl-dg">${window.HubDiagram.build(D, s.repo)}</div>`, true)}${section('Receives from', s.upstream.length, chips(s.upstream, svcLink), false)}${section('Sends to', s.downstream.length, chips(s.downstream, svcLink), false)}
       ${section('Pub/Sub topics', plural(n, 'topic'), `${filter}${topicLegend}<div id="tp"><h4 class="muted">Publishes / owns (${s.topicsOut.length})</h4>${chips(s.topicsOut, topicLink)}<h4 class="muted">Consumes (${s.topicsIn.length})</h4>${chips(s.topicsIn, topicLink)}</div>`, n > 0 && n <= 12)}
       ${section('How it connects', `${s.relsOut.length} out · ${s.relsIn.length} in`, relSection(s), true)}`;
   }
@@ -326,7 +349,8 @@ $('#main').innerHTML = `
   <div class="stats"><div class="stat"><b>${REAL.length}</b><span>services</span></div><a class="stat" href="#tabs" data-goto="topics"><b>${D.topics.length}</b><span>Pub/Sub topics ↓</span></a><a class="stat" href="#tabs" data-goto="stores"><b>${D.stores.length}</b><span>data stores ↓</span></a><div class="stat"><b>${total((s) => s.endpoints.length)}</b><span>API endpoints</span></div></div>
   <div class="searchbox"><input id="q" type="search" placeholder="Search any service, topic, endpoint, database…" aria-label="Search"><span id="qn" class="muted"></span></div>
   <div class="pills" id="pills"><button class="pill on" data-stage="">All ${REAL.length} services</button>${D.lanes.filter((l) => D.services.some((s) => s.lane === l.name)).map((l, i) => `<button class="pill" data-stage="${esc(l.name)}">${i + 1} · ${esc(l.name)}</button>`).join('')}</div>
-  ${blueprint()}
+  <div class="vtoggle" id="vtoggle"><button data-hv="pipe">Pipeline board</button><button data-hv="map">Colored map</button></div>
+  <div id="hv-map">${blueprint()}</div><div id="hv-pipe" hidden>${pipeline()}</div>
   <div class="tabs" id="tabs">${TABS.map(([k, l, c], i) => `<button data-tab="${k}" class="${i ? '' : 'on'}">${l}${c == null ? '' : `<span>${c}</span>`}</button>`).join('')}</div>
   ${TABS.map(([k, , , fn], i) => `<div class="tabpane" id="tab-${k}"${i ? ' hidden' : ''}>${fn()}</div>`).join('')}`;
 bindTools($('#main'));
@@ -338,12 +362,17 @@ const applyFilter = () => {
     const s = svcByName[c.dataset.repo];
     const ok = (!q || s.search.includes(q)) && (!stage || s.lane === stage);
     c.classList.toggle('off', !ok);
-    if (ok) n++;
+    if (c.classList.contains('xtra')) c.hidden = !(q || stage) && c.parentNode.querySelector('.pmore')?.dataset.open !== '1' ? true : !ok && !!(q || stage);
+    if (ok && c.closest('#hv-map, #hv-pipe')?.id === (localStorage.getItem('hub-home') === 'map' ? 'hv-map' : 'hv-pipe')) n++;
   });
   $$('.col,.extra').forEach((c) => c.classList.toggle('off', !!stage && c.dataset.lane !== stage));
   $('#qn').textContent = q || stage ? `${n} match` : '';
   return n;
 };
+const setHV = (v) => { localStorage.setItem('hub-home', v); $('#hv-map').hidden = v !== 'map'; $('#hv-pipe').hidden = v !== 'pipe'; $$('#vtoggle button').forEach((b) => b.classList.toggle('on', b.dataset.hv === v)); };
+setHV(localStorage.getItem('hub-home') === 'map' ? 'map' : 'pipe');
+$('#vtoggle').addEventListener('click', (e) => { const b = e.target.closest('[data-hv]'); if (b) setHV(b.dataset.hv); });
+$('#hv-pipe').addEventListener('click', (e) => { const m = e.target.closest('.pmore'); if (!m) return; const open = m.dataset.open !== '1'; m.dataset.open = open ? '1' : ''; $$('.xtra', m.parentNode).forEach((x) => { x.hidden = !open; }); m.textContent = open ? 'Show less' : `+ ${m.dataset.more} more`; });
 $('#q').addEventListener('input', applyFilter);
 $('#q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
@@ -378,6 +407,8 @@ document.addEventListener('click', (e) => {
   if (v) { location.hash = `#/svc/${enc(v.dataset.repo)}`; return; }
   const dn = e.target.closest('.inl-dg g.n[data-repo]');
   if (dn) { location.hash = `#/svc/${enc(dn.dataset.repo)}`; return; }
+  const na = e.target.closest('[data-navall]');
+  if (na) { const open = na.dataset.navall === 'open'; $$('#nav details.ngrp').forEach((d) => { d.open = open; }); return; }
   const nv = e.target.closest('[data-nav]');
   if (nv) { navMode = nv.dataset.nav; navQ = ''; buildNav(); return; }
   const xt = e.target.closest('[data-xtab]');
@@ -435,30 +466,55 @@ function track(kind, id, label) {
 }
 const here = () => (cur?.name ? ['svc', cur.name] : cur?.topic ? ['topic', cur.topic] : cur?.store ? ['store', cur.store] : null);
 let navMode = 'svc', navQ = '';
-function buildNav() {
+let navOpen = new Set();
+try { navOpen = new Set(JSON.parse(localStorage.getItem('hub-nav-open') || 'null') || []); } catch {}
+const NAV_INIT = !localStorage.getItem('hub-nav-open');
+const saveOpen = () => { try { localStorage.setItem('hub-nav-open', JSON.stringify([...navOpen])); } catch {} };
+function navList() {
   const h = here(), on = (k, id) => (h && h[0] === k && h[1] === id ? ' on' : '');
-  const q = navQ.toLowerCase();
+  const q = navQ.trim().toLowerCase();
   const li = (k, id, label, meta = '') => `<a class="ni${on(k, id)}" href="${KEY[k](id)}" title="${esc(label)}"><span>${esc(label)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}</a>`;
-  let body = '';
+  const grp = (id, title, items, force) => `<details class="ngrp" data-g="${esc(`${navMode}:${id}`)}"${force || q || navOpen.has(`${navMode}:${id}`) ? ' open' : ''}><summary>${esc(title)}<span>${items.length}</span></summary>${items.join('')}</details>`;
+  let groups = [];
   if (navMode === 'svc') {
-    const lanes = [...flowLanes, ...otherLanes];
-    body = lanes.map((l) => {
+    const curLane = h && h[0] === 'svc' ? svcByName[h[1]]?.lane : null;
+    groups = [...flowLanes, ...otherLanes].map((l) => {
       const items = D.services.filter((s) => s.lane === l.name && (!q || s.search.includes(q)));
-      return items.length ? `<h6>${esc(l.name)} · ${items.length}</h6>${items.map((s) => li('svc', s.repo, nm(s).replace(/ \(.*\)$/, ''), s.endpoints.length ? String(s.endpoints.length) : '')).join('')}` : '';
-    }).join('');
-  } else if (navMode === 'topic') body = D.topics.filter((t) => !q || t.name.toLowerCase().includes(q)).map((t) => li('topic', t.name, t.name, `${t.pubs.length}→${t.subs.length}`)).join('');
-  else body = D.stores.filter((x) => !q || x.name.toLowerCase().includes(q)).map((x) => li('store', `${x.type}:${x.name}`, x.name, x.type)).join('');
-  const rec = !q && recent.length ? `<h6>Recent</h6>${recent.map((r) => li(r.kind, r.id, r.label)).join('')}` : '';
-  $('#nav').innerHTML = `<div class="nchips">${[['svc', 'Services', REAL.length], ['topic', 'Topics', D.topics.length], ['store', 'Stores', D.stores.length]].map(([k, l, c]) => `<button data-nav="${k}" class="${navMode === k ? 'on' : ''}">${l}<span>${c}</span></button>`).join('')}</div>
-    <input id="nq" type="search" placeholder="Filter this list…" value="${esc(navQ)}" aria-label="Filter navigation"><div class="nlist">${rec}${body || '<p class="empty">No match.</p>'}</div>`;
-  const inp = $('#nq'); if (document.activeElement?.id === 'nq') { inp.focus(); inp.setSelectionRange(navQ.length, navQ.length); }
+      return items.length ? grp(l.name, l.name, items.map((s) => li('svc', s.repo, nm(s).replace(/ \(.*\)$/, ''), s.endpoints.length ? String(s.endpoints.length) : '')), l.name === curLane) : '';
+    });
+  } else if (navMode === 'topic') {
+    const kinds = [['internal', 'Internal topics'], ['inbound', 'From external systems'], ['outbound', 'To external systems']];
+    groups = kinds.map(([k, label]) => { const items = D.topics.filter((t) => t.scope.kind === k && (!q || t.name.toLowerCase().includes(q))); return items.length ? grp(k, label, items.map((t) => li('topic', t.name, t.name, `${t.pubs.length}→${t.subs.length}`)), h?.[0] === 'topic' && D.topics.find((t) => t.name === h[1])?.scope.kind === k) : ''; });
+  } else {
+    const types = [...new Set(D.stores.map((x) => x.type))].sort();
+    groups = types.map((ty) => { const items = D.stores.filter((x) => x.type === ty && (!q || x.name.toLowerCase().includes(q))); return items.length ? grp(ty, ty, items.map((x) => li('store', `${x.type}:${x.name}`, x.name)), h?.[0] === 'store' && h[1].startsWith(`${ty}:`)) : ''; });
+  }
+  const rec = !q && recent.length ? `<details class="ngrp" data-g="recent"${navOpen.has('recent') || NAV_INIT ? ' open' : ''}><summary>Recent<span>${recent.length}</span></summary>${recent.map((r) => li(r.kind, r.id, r.label)).join('')}</details>` : '';
+  const all = `<div class="nact"><button data-navall="open">Expand all</button><button data-navall="close">Collapse all</button></div>`;
+  return `${all}${rec}${groups.join('') || '<p class="empty">No match.</p>'}`;
 }
+function buildNav() {
+  if (!$('#nq')) {
+    $('#nav').innerHTML = `<div class="nchips"></div><input id="nq" type="search" placeholder="Filter this list…" aria-label="Filter navigation" autocomplete="off"><div class="nlist"></div>`;
+  }
+  $('#nav .nchips').innerHTML = [['svc', 'Services', REAL.length], ['topic', 'Topics', D.topics.length], ['store', 'Stores', D.stores.length]].map(([k, l, c]) => `<button data-nav="${k}" class="${navMode === k ? 'on' : ''}">${l}<span>${c}</span></button>`).join('');
+  if ($('#nq').value !== navQ) $('#nq').value = navQ;
+  const list = $('#nav .nlist'), top = list.scrollTop;
+  list.innerHTML = navList();
+  list.scrollTop = top;
+  $('#nav .ni.on')?.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.ngrp') || navQ.trim()) return;
+  navOpen[d.open ? 'add' : 'delete'](d.dataset.g); saveOpen();
+}, true);
 function buildTabs() {
   const h = here();
   $('#tabsbar').innerHTML = `<a class="tb home${h ? '' : ' on'}" href="#/">◈ Map</a>${openTabs.map((t, i) => `<span class="tb${h && h[0] === t.kind && h[1] === t.id ? ' on' : ''}"><a href="${KEY[t.kind](t.id)}" title="${esc(t.label)}">${esc(t.label.replace(/ \(.*\)$/, ''))}</a><button data-xtab="${i}" aria-label="Close tab">×</button></span>`).join('')}`;
 }
 function syncChrome() { const h = here(); if (h && h[0] !== 'svc' && navMode === 'svc') navMode = h[0]; if (h && h[0] === 'svc') navMode = 'svc'; buildNav(); buildTabs(); }
-document.addEventListener('input', (e) => { if (e.target.id === 'nq') { navQ = e.target.value; buildNav(); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'nq') { navQ = e.target.value; $('#nav .nlist').innerHTML = navList(); } });
 
 // ---------- command palette ----------
 const PAL = [

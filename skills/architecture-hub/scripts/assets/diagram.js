@@ -127,15 +127,21 @@
     close();
     const el = document.createElement('div');
     el.className = 'hd-overlay';
-    el.innerHTML = `<div class="hd-modal" role="dialog" aria-modal="true"><div class="hd-head"><h3></h3><span class="hd-legend"><i class="http"></i>HTTP call (label = env var)<i class="topic"></i>Pub/Sub topic</span><span class="hd-types"></span><button class="btn" data-a="dl">Download SVG</button><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="hd-body"></div><p class="hd-foot">Click any service box to re-centre on it. Links come from URLs/env vars in config, catalog dependencies and Pub/Sub topics; names alone are not drawn.</p></div>`;
+    el.innerHTML = `<div class="hd-modal" role="dialog" aria-modal="true"><div class="hd-head"><h3></h3><span class="hd-legend"><i class="http"></i>HTTP call (label = env var)<i class="topic"></i>Pub/Sub topic</span><span class="hd-types"></span><span class="hd-zoom"><button class="btn" data-a="zo" aria-label="Zoom out">−</button><button class="btn" data-a="fit">Fit</button><button class="btn" data-a="zi" aria-label="Zoom in">+</button></span><button class="btn" data-a="dl">Download SVG</button><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="hd-body"></div><p class="hd-foot">Click any service box to re-centre on it. Links come from URLs/env vars in config, catalog dependencies and Pub/Sub topics; names alone are not drawn.</p></div>`;
+    let zoom = 1;
+    const applyZoom = () => { const s = el.querySelector('.hd-svg'); if (s) s.style.width = `${Math.round(zoom * 100)}%`; };
     const draw = (r) => {
-      cur = r;
+      cur = r; zoom = 1;
       el.querySelector('h3').textContent = `${r}: end-to-end architecture`;
       el.querySelector('.hd-body').innerHTML = build(D, r);
+      applyZoom();
       el.querySelector('.hd-types').innerHTML = usedKinds.map((ty) => { const k = kindOf(ty); return `<span class="hd-ty"><svg viewBox="0 0 20 20" width="16" height="16">${iconSvg(k, 0, 0)}</svg>${esc(k.label)}</span>`; }).join('');
     };
     el.addEventListener('click', (e) => {
       if (e.target === el || e.target.closest('[data-a=x]')) return close();
+      if (e.target.closest('[data-a=zi]')) { zoom = Math.min(3, zoom + 0.25); applyZoom(); return; }
+      if (e.target.closest('[data-a=zo]')) { zoom = Math.max(0.5, zoom - 0.25); applyZoom(); return; }
+      if (e.target.closest('[data-a=fit]')) { zoom = 1; applyZoom(); return; }
       if (e.target.closest('[data-a=dl]')) {
         const svg = el.querySelector('svg').outerHTML.replace('<svg ', '<svg style="font-family:sans-serif" ');
         const a = document.createElement('a');
